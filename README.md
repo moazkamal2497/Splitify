@@ -44,3 +44,5 @@ HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages.
 ## Good to know
 
 Names and amounts stay in the open page and are not saved. Refreshing clears them.
+
+Made by Moaaz Kamal.
