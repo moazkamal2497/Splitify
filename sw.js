@@ -1,8 +1,8 @@
 // Lets Splitify open without an internet connection.
 // Online, it always asks for the newest files first, so updates arrive on their own.
 
-const CACHE = 'splitify-v1';
-const FILES = ['./', 'manifest.webmanifest', 'icon.png', 'icon-512.png'];
+const CACHE = 'splitify-v2';
+const FILES = ['./', 'receipt.js', 'manifest.webmanifest', 'icon.png', 'icon-512.png'];
 const WAIT_MS = 3000; // On a slow connection, use the saved copy after this long
 
 const root = new URL('./', self.location).href;

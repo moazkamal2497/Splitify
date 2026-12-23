@@ -14,6 +14,7 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 
 - **By order:** add each person's items and get their share. You can edit anyone after adding them.
 - **Equally:** enter the bill and the number of people.
+- **Receipt:** photograph a receipt, check the items, then tap who had what. People can share an item.
 - **Service and tax:** change either percentage or switch it off. The defaults are 12% service and 14% tax.
 - **Clear breakdown:** see the subtotal, service, tax and total per person and for the whole bill.
 - **Light and dark:** switch with the sun and moon buttons. Your choice is remembered, and until you pick one the design follows your device setting.
@@ -37,14 +38,16 @@ For example, a 100 EGP order becomes 100 + 12 + 15.68 = **127.68 EGP**.
 
 ## Run it locally
 
-Download the repository and open `index.html` in a browser. There is nothing to install, and it works without an internet connection.
+Download the repository and open `index.html` in a browser. There is nothing to install. Everything except reading a receipt photo works without an internet connection.
 
 ## Built with
 
-HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages.
+HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages. Receipts are read on the device with [Tesseract.js](https://github.com/naptha/tesseract.js), or by the optional [online reader](worker/README.md).
 
 ## Good to know
 
 Names and amounts stay in the open page and are not saved. Refreshing clears them.
+
+Receipt reading makes mistakes, especially with faded or badly lit photos, so check the items before splitting the bill. Splitify warns you when they don't match the total on the receipt.
 
 Made by Moaaz Kamal.
