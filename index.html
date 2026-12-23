@@ -190,9 +190,11 @@
             border-radius: 999px;
             font-weight: 600;
         }
-        .button-add { flex: none; min-height: 36px; padding: 0 16px; background: var(--blue-tint); color: var(--blue); border: 0; border-radius: 999px; font-size: 0.9375rem; font-weight: 600; }
+        .button-add { flex: none; min-height: 38px; padding: 0 16px; background: var(--blue-fill); color: #ffffff; border: 0; border-radius: 999px; font-size: 0.9375rem; font-weight: 600; }
+        .button-add::before { content: '+'; margin-inline-end: 6px; font-size: 1.125rem; line-height: 1; }
+        .button-cancel { width: 100%; min-height: 48px; margin-top: 8px; background: var(--blue-tint); color: var(--blue); border: 0; border-radius: 999px; font-weight: 600; }
         .button-row { position: relative; display: block; width: 100%; min-height: 50px; background: none; border: 0; color: var(--red); }
-        .button-main:active, .button-add:active, .button-row:active { opacity: 0.6; }
+        .button-main:active, .button-cancel:active, .button-add:active, .button-row:active { opacity: 0.6; }
         .button-row:focus-visible { outline-offset: -4px; border-radius: 22px; }
 
         /* Round red minus, as in iOS edit lists */
@@ -206,6 +208,8 @@
         .percent input { width: 100%; height: 36px; padding: 0 30px 0 8px; background: var(--page); border: 0; border-radius: 10px; text-align: right; }
         :root[data-theme="dark"] .percent input { background: var(--track); }
         .percent::after { content: '%'; position: absolute; right: 10px; top: 0; line-height: 36px; color: var(--muted); pointer-events: none; }
+        .price-input { width: 96px; height: 36px; margin-inline-end: 6px; padding: 0 10px; background: var(--page); border: 0; border-radius: 10px; text-align: end; }
+        :root[data-theme="dark"] .price-input { background: var(--track); }
         .fee.is-off .percent { opacity: 0.45; }
         .switch { position: relative; flex: none; width: 52px; height: 32px; }
         .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
@@ -237,7 +241,11 @@
         .person-top .amount { font-size: 1.25rem; font-weight: 700; }
         .person dl { display: grid; gap: 4px; padding: 0 16px 14px; color: var(--muted); font-size: 0.9375rem; }
         .person dl .strong { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); font-weight: 600; }
-        .person .button-row { border-top: 1px solid var(--line); }
+        .person-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+        .person-actions .button-row + .button-row { border-inline-start: 1px solid var(--line); }
+        .person-actions .button-edit { color: var(--blue); }
+        .person.is-editing { outline: 2px solid var(--blue); outline-offset: -2px; }
+        .group h2:focus { outline: none; }
 
         .bill .row { position: relative; min-height: 48px; padding: 0 16px; align-items: center; }
         .bill .row + .row::before { content: ''; position: absolute; top: 0; inset-inline: 16px 0; height: 1px; background: var(--line); }
@@ -302,7 +310,7 @@
 
                 <!-- By order: add a person -->
                 <section class="group" id="individualForm">
-                    <h2 data-i18n="addPersonTitle">Add a person</h2>
+                    <h2 id="personTitle" tabindex="-1" data-i18n="addPersonTitle">Add a person</h2>
                     <div class="card">
                         <div class="line">
                             <label class="line-label" for="personName" data-i18n="name">Name</label>
@@ -324,6 +332,7 @@
                         </div>
                     </div>
                     <button class="button-main" type="button" id="addPersonBtn" data-i18n="addPerson">Add person</button>
+                    <button class="button-cancel" type="button" id="cancelEditBtn" data-i18n="cancel" hidden>Cancel</button>
                 </section>
 
                 <!-- Equally: total bill -->
@@ -428,6 +437,11 @@
                 add: 'Add',
                 addItem: 'Add item',
                 addPerson: 'Add person',
+                edit: 'Edit',
+                editPersonTitle: 'Edit person',
+                saveChanges: 'Save changes',
+                cancel: 'Cancel',
+                priceOfItem: number => `Price of item ${number}`,
                 totalBill: 'Total bill',
                 beforeFees: 'Before service and tax',
                 numPeople: 'Number of people',
@@ -478,6 +492,11 @@
                 add: 'إضافة',
                 addItem: 'إضافة صنف',
                 addPerson: 'إضافة الشخص',
+                edit: 'تعديل',
+                editPersonTitle: 'تعديل بيانات الشخص',
+                saveChanges: 'حفظ التعديلات',
+                cancel: 'إلغاء',
+                priceOfItem: number => `سعر الصنف ${number}`,
                 totalBill: 'إجمالي الفاتورة',
                 beforeFees: 'قبل الخدمة والضريبة',
                 numPeople: 'عدد الأشخاص',
@@ -541,6 +560,8 @@
         let people = [];
         let currentItems = [];
         let equalBill = null; // Last bill calculated in Equally mode
+        let editing = null; // Index of the person being edited
+        let draft = null; // What was in the form before editing started
 
         // Round to 2 decimals so the displayed amounts always add up
         function roundMoney(amount) {
@@ -592,17 +613,33 @@
 
         // By order
 
-        function addItem() {
+        // Move the typed price into the item list. Returns false if it isn't valid
+        function takePrice() {
             const price = roundMoney(parseFloat($('itemPrice').value));
             if (isNaN(price) || price <= 0) {
                 setError('itemPrice', 'itemError', 'priceError');
-                return;
+                return false;
             }
             setError('itemPrice', 'itemError', '');
             currentItems.push(price);
             $('itemPrice').value = '';
-            $('itemPrice').focus();
             renderCurrentItems();
+            return true;
+        }
+
+        function addItem() {
+            if (takePrice()) $('itemPrice').focus();
+        }
+
+        function changeItem(index, input) {
+            const price = roundMoney(parseFloat(input.value));
+            if (price > 0) currentItems[index] = price;
+            $('personTotal').textContent = formatMoney(sumItems(currentItems));
+        }
+
+        // When leaving the field, show the price in use (the last valid one)
+        function showItemPrice(index, input) {
+            input.value = currentItems[index].toFixed(2);
         }
 
         function removeItem(index) {
@@ -620,23 +657,61 @@
                 <li class="line">
                     <button class="button-minus" type="button" onclick="removeItem(${index})" aria-label="${t('removeItem', index + 1)}"></button>
                     <span>${t('item', index + 1)}</span>
-                    <span class="amount">${formatMoney(price)}</span>
+                    <span class="amount">
+                        <input class="price-input" type="number" inputmode="decimal" step="0.01" min="0" value="${price.toFixed(2)}" aria-label="${t('priceOfItem', index + 1)}" oninput="changeItem(${index}, this)" onchange="showItemPrice(${index}, this)">${t('currency')}
+                    </span>
                 </li>
             `).join('');
             $('personTotal').textContent = formatMoney(sumItems(currentItems));
         }
 
-        function addPerson() {
+        // Add the person in the form, or save them when editing
+        function savePerson() {
+            if ($('itemPrice').value !== '' && !takePrice()) return;
+
             const name = $('personName').value.trim();
             setError('itemPrice', 'itemError', currentItems.length ? '' : 'noItemsError');
             setError('personName', 'nameError', name ? '' : 'nameError');
             if (!name || currentItems.length === 0) return;
 
-            people.push({ name, items: currentItems, amount: sumItems(currentItems) });
-            currentItems = [];
-            $('personName').value = '';
-            renderCurrentItems();
+            const person = { name, items: currentItems, amount: sumItems(currentItems) };
+            if (editing !== null) {
+                people[editing] = person;
+                stopEditing();
+                return;
+            }
+
+            people.push(person);
+            fillForm({ name: '', items: [], price: '' });
             render();
+        }
+
+        function fillForm({ name, items, price }) {
+            $('personName').value = name;
+            $('itemPrice').value = price;
+            currentItems = [...items];
+            setError('itemPrice', 'itemError', '');
+            setError('personName', 'nameError', '');
+            renderCurrentItems();
+        }
+
+        function editPerson(index) {
+            draft = { name: $('personName').value, items: currentItems, price: $('itemPrice').value };
+            editing = index;
+            fillForm({ ...people[index], price: '' });
+            render();
+            $('personTitle').focus({ preventScroll: true });
+            $('individualForm').scrollIntoView({ block: 'start' });
+        }
+
+        // Go back to what was in the form before, and show the edited person
+        function stopEditing() {
+            const index = editing;
+            editing = null;
+            fillForm(draft);
+            draft = null;
+            render();
+            $('peopleList').children[index].scrollIntoView({ block: 'center' });
         }
 
         function removePerson(index) {
@@ -652,7 +727,7 @@
                 Object.keys(totals).forEach(key => { totals[key] = roundMoney(totals[key] + bill[key]); });
 
                 return `
-                    <article class="card person">
+                    <article class="card person ${index === editing ? 'is-editing' : ''}">
                         <div class="person-top">
                             <h3 dir="auto">${escapeHtml(person.name)}</h3>
                             <p class="amount">${formatMoney(bill.total)}</p>
@@ -663,7 +738,12 @@
                             ${row(t('service'), bill.service)}
                             ${row(t('tax'), bill.tax)}
                         </dl>
-                        <button class="button-row" type="button" onclick="removePerson(${index})">${t('remove')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
+                        ${editing === null ? `
+                            <div class="person-actions">
+                                <button class="button-row button-edit" type="button" onclick="editPerson(${index})">${t('edit')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
+                                <button class="button-row" type="button" onclick="removePerson(${index})">${t('remove')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
+                            </div>
+                        ` : ''}
                     </article>
                 `;
             }).join('');
@@ -716,6 +796,10 @@
 
             $('individualForm').hidden = equalMode;
             $('equalForm').hidden = !equalMode;
+            $('personTitle').dataset.i18n = editing === null ? 'addPersonTitle' : 'editPersonTitle';
+            $('addPersonBtn').dataset.i18n = editing === null ? 'addPerson' : 'saveChanges';
+            [$('personTitle'), $('addPersonBtn')].forEach(el => { el.textContent = t(el.dataset.i18n); });
+            $('cancelEditBtn').hidden = editing === null;
             $('individualResults').hidden = equalMode || !hasResults;
             $('equalResults').hidden = !equalMode || !hasResults;
             $('emptyState').hidden = hasResults;
@@ -733,17 +817,17 @@
         function resetAll() {
             if (!confirm(t('confirmReset'))) return;
             people = [];
-            currentItems = [];
+            editing = null;
+            draft = null;
             $('servicePercent').value = '12';
             $('taxPercent').value = '14';
-            $('personName').value = '';
-            $('itemPrice').value = '';
-            renderCurrentItems();
+            fillForm({ name: '', items: [], price: '' });
             render();
         }
 
         $('addItemBtn').addEventListener('click', addItem);
-        $('addPersonBtn').addEventListener('click', addPerson);
+        $('addPersonBtn').addEventListener('click', savePerson);
+        $('cancelEditBtn').addEventListener('click', stopEditing);
         $('calculateEqualBtn').addEventListener('click', calculateEqual);
         $('resetBtn').addEventListener('click', resetAll);
 

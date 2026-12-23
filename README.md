@@ -12,7 +12,7 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 
 ## Features
 
-- **By order:** add each person's items and get their share.
+- **By order:** add each person's items and get their share. You can edit anyone after adding them.
 - **Equally:** enter the bill and the number of people.
 - **Service and tax:** change either percentage or switch it off. The defaults are 12% service and 14% tax.
 - **Clear breakdown:** see the subtotal, service, tax and total per person and for the whole bill.
