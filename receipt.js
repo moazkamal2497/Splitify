@@ -21,6 +21,10 @@ const RECEIPT_TEXT = {
         photoError: 'That photo couldn\'t be opened. Try another one.',
         readError: 'The receipt couldn\'t be read. Try a clearer photo, or type the items.',
         readerError: 'The reader couldn\'t be downloaded. Connect to the internet and try again, or type the items.',
+        readerUnreachable: 'The accurate online reader couldn\'t be reached, so your phone read this one.',
+        readerSlow: 'The accurate online reader took too long, so your phone read this one.',
+        readerFailed: 'The accurate online reader had a problem, so your phone read this one.',
+        tryOnline: 'Try again',
         reviewTitle: 'Check the items',
         checkCarefully: 'This was read on your device, so check every name and price.',
         checkMarked: 'Items with a coloured edge weren\'t clear. Check those first, then the rest.',
@@ -74,6 +78,10 @@ const RECEIPT_TEXT = {
         photoError: 'الصورة لم تفتح. جرّب صورة أخرى.',
         readError: 'لم نتمكن من قراءة الفاتورة. جرّب صورة أوضح، أو اكتب الأصناف.',
         readerError: 'تعذر تنزيل أداة القراءة. اتصل بالإنترنت وجرّب مرة أخرى، أو اكتب الأصناف.',
+        readerUnreachable: 'القراءة الأدق على الإنترنت مش واصلة، فالموبايل هو اللي قرا الفاتورة.',
+        readerSlow: 'القراءة الأدق على الإنترنت اتأخرت، فالموبايل هو اللي قرا الفاتورة.',
+        readerFailed: 'حصلت مشكلة في القراءة الأدق على الإنترنت، فالموبايل هو اللي قرا الفاتورة.',
+        tryOnline: 'حاول مرة أخرى',
         reviewTitle: 'مراجعة الأصناف',
         checkCarefully: 'القراءة تمت على جهازك، فراجع كل اسم وسعر.',
         checkMarked: 'الأصناف اللي عليها خط ملوّن مكانتش واضحة. راجعها الأول، وبعدها الباقي.',
@@ -118,6 +126,8 @@ const emptyReceipt = () => ({
     status: null, // While reading: { key, value }
     error: '',
     readOnDevice: false,
+    onlineProblem: '', // Why the online reader wasn't used
+    onlineDetail: '', // The browser's own words for it
     // { name, unit, quantity, price, guests }. `price` is for the whole line, and null while empty.
     // Receipts round it, so it isn't always exactly unit × quantity. `guests` is a Set of guest ids
     items: [],
@@ -129,6 +139,8 @@ const emptyReceipt = () => ({
 let receipt = emptyReceipt();
 let readingJob = 0; // Goes up with every photo, so a cancelled one is ignored
 let nextGuestId = 1;
+let lastFile = null; // To read the same photo again
+const ONLINE_PATIENCE = 25000; // Milliseconds before reading on the device as well
 
 const escapeAttribute = text => escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -146,21 +158,14 @@ async function readPhoto(file) {
     receipt.error = '';
     show('preparing');
 
+    lastFile = file;
+    receipt.onlineProblem = '';
+    receipt.onlineDetail = '';
     let result = null;
     let onDevice = false;
     let error = 'readError';
     try {
-        const photo = await loadPhoto(file);
-        if (RECEIPT_READER_URL && navigator.onLine) {
-            show('reading');
-            result = await readOnline(photo).catch(() => null);
-        }
-        if (job !== readingJob) return;
-        if (!result || result.items.length === 0) {
-            onDevice = true;
-            show('readingDevice', 0);
-            result = await readOnThisDevice(photo, percent => show('readingDevice', percent));
-        }
+        ({ result, onDevice } = await readBestWay(await loadPhoto(file), show));
     } catch (problem) {
         if (problem && problem.message === 'photo') error = 'photoError';
         else if (!navigator.onLine || (problem && problem.message === 'reader')) error = 'readerError';
@@ -175,6 +180,49 @@ async function readPhoto(file) {
         useReading(result, onDevice);
     }
     renderReceipt();
+}
+
+const wait = time => new Promise(resolve => setTimeout(resolve, time));
+
+// The online reader is more accurate, so it goes first. When it can't be reached, read on the device right
+// away. When it's slow, start on the device too, and use the online answer if it still arrives
+async function readBestWay(photo, show) {
+    const readHere = () => {
+        show('readingDevice', 0);
+        return readOnThisDevice(photo, percent => show('readingDevice', percent));
+    };
+    if (!RECEIPT_READER_URL) return { result: await readHere(), onDevice: true };
+
+    show('reading');
+    if (!navigator.onLine || !(await canReachReader())) {
+        receipt.onlineProblem = 'readerUnreachable';
+        return { result: await readHere(), onDevice: true };
+    }
+
+    const hasItems = result => (result && result.items.length > 0 ? result : null);
+    const online = readOnline(photo).then(hasItems, problem => {
+        receipt.onlineDetail = String((problem && problem.message) || problem).slice(0, 80);
+        return null;
+    });
+    const quick = await Promise.race([online, wait(ONLINE_PATIENCE)]);
+    if (quick) return { result: quick, onDevice: false };
+
+    receipt.onlineProblem = quick === null ? 'readerFailed' : 'readerSlow';
+    const device = readHere();
+    const first = quick === null ? device : Promise.race([online.then(result => result || device), device]);
+    const result = await first;
+    const late = quick === undefined ? await Promise.race([online, wait(5000)]) : null;
+    return late ? { result: late, onDevice: false } : { result, onDevice: true };
+}
+
+// Any answer will do, even a refusal: it only shows that the address can be reached
+async function canReachReader() {
+    try {
+        await fetch(RECEIPT_READER_URL, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(7000) });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function useReading(result, onDevice) {
@@ -244,10 +292,12 @@ async function readOnline(photo) {
     context.imageSmoothingQuality = 'high';
     context.drawImage(paper, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+    // Safari can lose a file sent from a page with a service worker (WebKit bug 319985), so send its bytes
+    const bytes = await blob.arrayBuffer();
     const response = await fetch(RECEIPT_READER_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'image/jpeg' },
-        body: blob,
+        body: bytes,
         signal: AbortSignal.timeout(60000),
     });
     if (!response.ok) throw new Error(`Reader answered ${response.status}`);
@@ -1046,6 +1096,9 @@ function renderScan() {
 }
 
 function renderReview() {
+    $('onlineProblem').hidden = !receipt.readOnDevice || !receipt.onlineProblem;
+    $('onlineProblemText').textContent = receipt.onlineProblem ?
+        t(receipt.onlineProblem) + (receipt.onlineDetail ? ` (${receipt.onlineDetail})` : '') : '';
     $('reviewNote').hidden = !receipt.readOnDevice;
     $('reviewNote').textContent = t(receipt.items.some(item => item.unsure) ? 'checkMarked' : 'checkCarefully');
     const inputValue = amount => (amount === null ? '' : amount.toFixed(2));
@@ -1257,6 +1310,12 @@ function setUpReceipt() {
         receipt = { ...emptyReceipt(), guests: receipt.guests };
         addReceiptRow();
         goToStep('review');
+    });
+    $('tryOnlineBtn').addEventListener('click', () => {
+        receipt.step = 'scan';
+        renderReceipt();
+        $('receiptForm').scrollIntoView({ block: 'start' });
+        readPhoto(lastFile);
     });
     $('cancelScanBtn').addEventListener('click', () => {
         readingJob++;

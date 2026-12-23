@@ -218,6 +218,8 @@
         .status { padding: 12px 16px; color: var(--muted); font-size: 0.9375rem; }
         .status.is-warning { color: var(--red); }
         .loose-error { padding: 12px 16px 0; }
+        .reader-problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 8px 16px; font-size: 0.9375rem; }
+        .reader-problem .link-button { flex: none; }
 
         .scan-card { padding: 20px 16px; text-align: center; }
         .scan-card p { color: var(--muted); font-size: 0.9375rem; }
@@ -436,6 +438,10 @@
 
                     <section class="group" id="reviewStep" hidden>
                         <h2 data-i18n="reviewTitle">Check the items</h2>
+                        <div class="card reader-problem" id="onlineProblem" role="status" hidden>
+                            <p id="onlineProblemText"></p>
+                            <button class="link-button" type="button" id="tryOnlineBtn" data-i18n="tryOnline">Try again</button>
+                        </div>
                         <div class="card items">
                             <div class="review-head" aria-hidden="true">
                                 <span data-i18n="itemColumn">Item</span><span data-i18n="unitPrice">Price</span><span data-i18n="quantity">Qty</span><span data-i18n="lineTotal">Total</span>
