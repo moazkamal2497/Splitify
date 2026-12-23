@@ -140,7 +140,11 @@ let receipt = emptyReceipt();
 let readingJob = 0; // Goes up with every photo, so a cancelled one is ignored
 let nextGuestId = 1;
 let lastFile = null; // To read the same photo again
-const ONLINE_PATIENCE = 25000; // Milliseconds before reading on the device as well
+
+// How long to wait for the online reader, in milliseconds
+const REACH_PATIENCE = 12000; // To reach it, before reading on the device as well
+const READ_PATIENCE = 15000; // For its answer, once reached, before the same
+const LAST_PATIENCE = 8000; // For its answer, once the device has finished
 
 const escapeAttribute = text => escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -184,8 +188,8 @@ async function readPhoto(file) {
 
 const wait = time => new Promise(resolve => setTimeout(resolve, time));
 
-// The online reader is more accurate, so it goes first. When it can't be reached, read on the device right
-// away. When it's slow, start on the device too, and use the online answer if it still arrives
+// The online reader is more accurate, so it goes first. When it can't be reached or is slow, start reading
+// on the device too, keep trying, and use the online answer if it arrives in time
 async function readBestWay(photo, show) {
     const readHere = () => {
         show('readingDevice', 0);
@@ -194,37 +198,59 @@ async function readBestWay(photo, show) {
     if (!RECEIPT_READER_URL) return { result: await readHere(), onDevice: true };
 
     show('reading');
-    if (!navigator.onLine || !(await canReachReader())) {
-        receipt.onlineProblem = 'readerUnreachable';
-        return { result: await readHere(), onDevice: true };
-    }
-
-    const hasItems = result => (result && result.items.length > 0 ? result : null);
-    const online = readOnline(photo).then(hasItems, problem => {
-        receipt.onlineDetail = String((problem && problem.message) || problem).slice(0, 80);
+    const search = { reached: false, stopped: false, problem: '' };
+    const online = (async () => {
+        if (!(await reachReader(search))) return null;
+        const result = await readOnline(photo);
+        return result.items.length > 0 ? result : null;
+    })().catch(problem => {
+        search.problem = describeProblem(problem);
         return null;
     });
-    const quick = await Promise.race([online, wait(ONLINE_PATIENCE)]);
-    if (quick) return { result: quick, onDevice: false };
 
-    receipt.onlineProblem = quick === null ? 'readerFailed' : 'readerSlow';
-    const device = readHere();
-    const first = quick === null ? device : Promise.race([online.then(result => result || device), device]);
-    const result = await first;
-    const late = quick === undefined ? await Promise.race([online, wait(5000)]) : null;
-    return late ? { result: late, onDevice: false } : { result, onDevice: true };
-}
+    // An answer is a reading, or null when the reader had a problem. No answer yet is undefined
+    let answer = await Promise.race([online, wait(REACH_PATIENCE)]);
+    if (answer === undefined && search.reached) answer = await Promise.race([online, wait(READ_PATIENCE)]);
+    if (answer) return { result: answer, onDevice: false };
 
-// Any answer will do, even a refusal: it only shows that the address can be reached
-async function canReachReader() {
-    try {
-        await fetch(RECEIPT_READER_URL, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(7000) });
-        return true;
-    } catch {
-        return false;
+    const device = readHere().catch(problem => ({ items: [], problem }));
+    const result = await Promise.race([online.then(late => late || device), device]);
+    if (answer === undefined) {
+        const patience = result.problem ? READ_PATIENCE : search.reached ? LAST_PATIENCE : 0;
+        const late = await Promise.race([online, wait(patience)]);
+        if (late) return { result: late, onDevice: false };
+        answer = late;
     }
+    search.stopped = true;
+    if (result.problem) throw result.problem;
+
+    receipt.onlineProblem = !search.reached ? 'readerUnreachable' : answer === null ? 'readerFailed' : 'readerSlow';
+    receipt.onlineDetail = search.problem;
+    return { result, onDevice: true };
 }
 
+const describeProblem = problem => `${(problem && problem.name) || 'Error'}: ${(problem && problem.message) || problem}`.slice(0, 80);
+
+// Safari can hang a request that starts just after the camera closes (Apple forum thread 771127), so wait a
+// moment, give each try a short time, and start a new one. Any answer will do, even a refusal
+async function reachReader(search) {
+    for (let pause = 700; !search.stopped; pause = 2000) {
+        await wait(pause);
+        const stop = new AbortController();
+        const timer = setTimeout(() => stop.abort(), 4000);
+        try {
+            await fetch(RECEIPT_READER_URL, { mode: 'no-cors', cache: 'no-store', signal: stop.signal });
+            search.reached = true;
+            search.problem = '';
+            return true;
+        } catch (problem) {
+            search.problem = describeProblem(problem);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    return false;
+}
 function useReading(result, onDevice) {
     receipt.items = result.items.map(item => ({
         name: item.name,
@@ -350,9 +376,14 @@ function loadTesseract() {
 
 async function readOnThisDevice(canvas, onProgress) {
     await loadTesseract();
+    // One count for up to six readings: three ways, each read twice. It ends early when one adds up
+    let part = 0;
+    let shown = 0;
     const worker = await Tesseract.createWorker(['eng', 'ara'], 1, {
         logger: ({ status, progress }) => {
-            if (status === 'recognizing text') onProgress(Math.round(progress * 100));
+            if (status !== 'recognizing text') return;
+            const percent = Math.min(99, Math.round((part + progress) / 6 * 100));
+            if (percent > shown) onProgress(shown = percent);
         },
     });
     const useLanguages = async languages => {
@@ -378,16 +409,18 @@ async function readOnThisDevice(canvas, onProgress) {
         await worker.setParameters({ tessedit_pageseg_mode: '6' });
         // If the items don't add up to the printed total, try another way and keep the closest reading
         let best = null;
-        for (const prepare of [
+        for (const [way, prepare] of [
             photo => removeLines(sharpenForReading(photo, 1700)),
             photo => removeLines(sharpenForReading(photo, 1900)),
             cropToPaper,
-        ]) {
+        ].entries()) {
+            part = way * 2;
             const image = prepare(canvas);
             let reading = await read(image);
 
             // Arabic comes out cleaner when only Arabic is expected, so read it again and combine the two
             if (reading.items.some(item => arabicLetters(item.name) > 0)) {
+                part++;
                 await useLanguages(['ara']);
                 reading = combineReadings(reading, await read(image));
                 await useLanguages(['eng', 'ara']);
@@ -395,6 +428,7 @@ async function readOnThisDevice(canvas, onProgress) {
             if (!best || distanceFromTotal(reading) < distanceFromTotal(best.reading)) best = { reading, image };
             if (isClose(best.reading)) break;
         }
+        part = 6; // Only small details are left
         await readMissingAmounts(best.reading, (top, bottom) => readCloser(best.image, top, bottom));
         const mostlyArabic = best.reading.items.filter(item => arabicLetters(item.name) >= 3).length >= best.reading.items.length / 3;
         best.reading.items.forEach((item, index) => {
