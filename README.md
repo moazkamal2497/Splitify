@@ -18,6 +18,7 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 - **Clear breakdown:** see the subtotal, service, tax and total per person and for the whole bill.
 - **Light and dark:** switch with the sun and moon buttons. Your choice is remembered, and until you pick one the design follows your device setting.
 - **Arabic and English:** switch with one button. Arabic runs right to left, and your choice is remembered.
+- **Installable:** add it to your phone's home screen. After the first visit, it opens without an internet connection.
 - **Any screen size:** the layout adapts to phones and computers.
 
 Amounts are shown in Egyptian pounds (EGP).
