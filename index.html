@@ -34,6 +34,22 @@
 
         applyTheme();
         deviceDark.addEventListener('change', applyTheme);
+
+        // Same for the language: the saved choice, or the device language
+        let lang = 'en';
+
+        function setLanguage(value) {
+            lang = value;
+            document.documentElement.lang = value;
+            document.documentElement.dir = value === 'ar' ? 'rtl' : 'ltr';
+        }
+
+        function savedLanguage() {
+            try { return localStorage.getItem('splitify-language'); } catch { return null; }
+        }
+
+        setLanguage(['en', 'ar'].includes(savedLanguage()) ? savedLanguage() :
+            (navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en');
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -131,6 +147,10 @@
         .themes button[aria-pressed="true"] { background: var(--thumb); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
         .modes input:checked + span { font-weight: 600; }
 
+        .controls { display: flex; align-items: center; gap: 8px; }
+        .language { width: 44px; height: 44px; padding: 0; background: var(--track); border: 0; border-radius: 50%; font-size: 0.9375rem; font-weight: 600; }
+        .language:lang(ar) { padding-bottom: 6px; font-size: 1.25rem; line-height: 1; }
+
         .themes { display: flex; }
         .themes button { display: grid; place-items: center; width: 44px; height: 38px; padding: 0; background: none; border: 0; border-radius: 999px; }
         .themes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -143,14 +163,13 @@
             content: '';
             position: absolute;
             top: 0;
-            left: 16px;
-            right: 0;
+            inset-inline: 16px 0;
             height: 1px;
             background: var(--line);
         }
-        .line > .amount { margin-left: auto; }
+        .line > .amount { margin-inline-start: auto; }
         .line-label { flex: none; }
-        .field { flex: 1; width: 100%; min-width: 0; height: 52px; padding: 0; background: none; border: 0; border-radius: 0; text-align: right; }
+        .field { flex: 1; width: 100%; min-width: 0; height: 52px; padding: 0; background: none; border: 0; border-radius: 0; text-align: end; }
         .field:focus { outline: none; }
         .line:has(.field:focus) { background: var(--active); }
         .line:has(.field[aria-invalid="true"]) .line-label { color: var(--red); }
@@ -177,7 +196,7 @@
         .button-row:focus-visible { outline-offset: -4px; border-radius: 22px; }
 
         /* Round red minus, as in iOS edit lists */
-        .button-minus { position: relative; flex: none; width: 44px; height: 44px; margin: 0 -8px 0 -11px; padding: 0; background: none; border: 0; }
+        .button-minus { position: relative; flex: none; width: 44px; height: 44px; margin-inline: -11px -8px; padding: 0; background: none; border: 0; }
         .button-minus::before { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: var(--red-fill); }
         .button-minus::after { content: ''; position: absolute; left: 17px; right: 17px; top: 21px; height: 2px; border-radius: 1px; background: #ffffff; }
 
@@ -194,7 +213,7 @@
         .switch span::before {
             content: '';
             position: absolute;
-            left: 2px;
+            inset-inline-start: 2px;
             top: 2px;
             width: 28px;
             height: 28px;
@@ -205,6 +224,7 @@
         }
         .switch input:checked + span { background: var(--green); }
         .switch input:checked + span::before { transform: translateX(20px); }
+        [dir="rtl"] .switch input:checked + span::before { transform: translateX(-20px); }
 
         /* Results */
         .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
@@ -220,7 +240,7 @@
         .person .button-row { border-top: 1px solid var(--line); }
 
         .bill .row { position: relative; min-height: 48px; padding: 0 16px; align-items: center; }
-        .bill .row + .row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--line); }
+        .bill .row + .row::before { content: ''; position: absolute; top: 0; inset-inline: 16px 0; height: 1px; background: var(--line); }
         .bill dt { color: var(--muted); }
         .bill .grand { min-height: 64px; flex-wrap: wrap; }
         .bill .grand dt { color: var(--ink); font-weight: 600; }
@@ -245,103 +265,106 @@
         <header class="header">
             <div class="header-top">
                 <h1>Splitify</h1>
-                <div class="themes" role="group" aria-label="Theme">
-                    <button type="button" data-set-theme="light" aria-label="Light mode" title="Light mode">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <circle cx="12" cy="12" r="4"/>
-                            <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>
-                        </svg>
-                    </button>
-                    <button type="button" data-set-theme="dark" aria-label="Dark mode" title="Dark mode">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/>
-                        </svg>
-                    </button>
+                <div class="controls">
+                    <button class="language" type="button" id="languageBtn"></button>
+                    <div class="themes" role="group" aria-label="Theme" data-i18n-label="theme">
+                        <button type="button" data-set-theme="light" aria-label="Light mode" title="Light mode" data-i18n-label="lightMode">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="12" cy="12" r="4"/>
+                                <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>
+                            </svg>
+                        </button>
+                        <button type="button" data-set-theme="dark" aria-label="Dark mode" title="Dark mode" data-i18n-label="darkMode">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </div>
-            <p>Work out what everyone owes, with service and tax included.</p>
+            <p data-i18n="tagline">Work out what everyone owes, with service and tax included.</p>
         </header>
 
         <main class="layout">
             <div class="column">
                 <!-- Splitting mode -->
                 <fieldset class="modes">
-                    <legend class="sr-only">How to split the bill</legend>
+                    <legend class="sr-only" data-i18n="splitMethod">How to split the bill</legend>
                     <label>
                         <input type="radio" name="mode" id="modeIndividual" checked>
-                        <span>By order</span>
+                        <span data-i18n="byOrder">By order</span>
                     </label>
                     <label>
                         <input type="radio" name="mode" id="modeEqual">
-                        <span>Equally</span>
+                        <span data-i18n="equally">Equally</span>
                     </label>
                 </fieldset>
 
                 <!-- By order: add a person -->
                 <section class="group" id="individualForm">
-                    <h2>Add a person</h2>
+                    <h2 data-i18n="addPersonTitle">Add a person</h2>
                     <div class="card">
                         <div class="line">
-                            <label class="line-label" for="personName">Name</label>
-                            <input class="field" type="text" id="personName" placeholder="Enter a name" autocomplete="off" aria-describedby="nameError">
+                            <label class="line-label" for="personName" data-i18n="name">Name</label>
+                            <input class="field" type="text" id="personName" placeholder="Enter a name" data-i18n-placeholder="namePlaceholder" autocomplete="off" aria-describedby="nameError">
                         </div>
                         <p class="error" id="nameError" role="alert" hidden></p>
                         <div class="line">
-                            <label class="line-label" for="itemPrice">Item price</label>
-                            <input class="field" type="number" id="itemPrice" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" aria-describedby="itemError">
-                            <button class="button-add" type="button" id="addItemBtn" aria-label="Add item">Add</button>
+                            <label class="line-label" for="itemPrice" data-i18n="itemPrice">Item price</label>
+                            <input class="field" type="number" id="itemPrice" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero" aria-describedby="itemError">
+                            <button class="button-add" type="button" id="addItemBtn" aria-label="Add item" data-i18n="add" data-i18n-label="addItem">Add</button>
                         </div>
                         <p class="error" id="itemError" role="alert" hidden></p>
                         <div class="items" id="currentOrder" hidden>
                             <ul id="itemsList"></ul>
                             <p class="line">
-                                <strong>Subtotal</strong>
+                                <strong data-i18n="subtotal">Subtotal</strong>
                                 <strong class="amount" id="personTotal"></strong>
                             </p>
                         </div>
                     </div>
-                    <button class="button-main" type="button" id="addPersonBtn">Add person</button>
+                    <button class="button-main" type="button" id="addPersonBtn" data-i18n="addPerson">Add person</button>
                 </section>
 
                 <!-- Equally: total bill -->
                 <section class="group" id="equalForm" hidden>
-                    <h2>Total bill</h2>
+                    <h2 data-i18n="totalBill">Total bill</h2>
                     <div class="card">
                         <div class="line">
-                            <label class="line-label" for="totalBillAmount">Before service and tax</label>
-                            <input class="field" type="number" id="totalBillAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" aria-describedby="billError">
+                            <label class="line-label" for="totalBillAmount" data-i18n="beforeFees">Before service and tax</label>
+                            <input class="field" type="number" id="totalBillAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero" aria-describedby="billError">
                         </div>
                         <p class="error" id="billError" role="alert" hidden></p>
                         <div class="line">
-                            <label class="line-label" for="numPeople">Number of people</label>
+                            <label class="line-label" for="numPeople" data-i18n="numPeople">Number of people</label>
                             <input class="field" type="number" id="numPeople" inputmode="numeric" value="2" min="1" step="1" aria-describedby="peopleError">
                         </div>
                         <p class="error" id="peopleError" role="alert" hidden></p>
                     </div>
-                    <button class="button-main" type="button" id="calculateEqualBtn">Calculate</button>
+                    <button class="button-main" type="button" id="calculateEqualBtn" data-i18n="calculate">Calculate</button>
                 </section>
 
                 <!-- Service and tax -->
                 <section class="group">
-                    <h2>Service and tax</h2>
+                    <h2 data-i18n="serviceAndTax">Service and tax</h2>
                     <div class="card">
                         <div class="line fee">
-                            <span class="fee-name">Service</span>
-                            <div class="percent">
-                                <input type="number" id="servicePercent" inputmode="decimal" value="12" step="0.1" min="0" max="100" aria-label="Service percentage">
+                            <span class="fee-name" data-i18n="service">Service</span>
+                            <div class="percent" dir="ltr">
+                                <input type="number" id="servicePercent" inputmode="decimal" value="12" step="0.1" min="0" max="100" aria-label="Service percentage" data-i18n-label="servicePercent">
                             </div>
                             <label class="switch">
-                                <input type="checkbox" role="switch" id="serviceToggle" aria-label="Include service" checked>
+                                <input type="checkbox" role="switch" id="serviceToggle" aria-label="Include service" data-i18n-label="includeService" checked>
                                 <span></span>
                             </label>
                         </div>
                         <div class="line fee">
-                            <span class="fee-name">Tax</span>
-                            <div class="percent">
-                                <input type="number" id="taxPercent" inputmode="decimal" value="14" step="0.1" min="0" max="100" aria-label="Tax percentage">
+                            <span class="fee-name" data-i18n="tax">Tax</span>
+                            <div class="percent" dir="ltr">
+                                <input type="number" id="taxPercent" inputmode="decimal" value="14" step="0.1" min="0" max="100" aria-label="Tax percentage" data-i18n-label="taxPercent">
                             </div>
                             <label class="switch">
-                                <input type="checkbox" role="switch" id="taxToggle" aria-label="Include tax" checked>
+                                <input type="checkbox" role="switch" id="taxToggle" aria-label="Include tax" data-i18n-label="includeTax" checked>
                                 <span></span>
                             </label>
                         </div>
@@ -354,18 +377,18 @@
                 <p class="card empty" id="emptyState"></p>
                 <div class="column" id="individualResults" hidden>
                     <section class="group">
-                        <h2>People</h2>
+                        <h2 data-i18n="people">People</h2>
                         <div class="people" id="peopleList"></div>
                     </section>
                     <section class="group">
-                        <h2>Bill summary</h2>
+                        <h2 data-i18n="billSummary">Bill summary</h2>
                         <dl class="card bill" id="summary"></dl>
                     </section>
                     <div class="card">
-                        <button class="button-row" type="button" id="resetBtn">Reset all</button>
+                        <button class="button-row" type="button" id="resetBtn" data-i18n="resetAll">Reset all</button>
                     </div>
                 </div>
-                <section class="card" id="equalResults" aria-label="Result" hidden></section>
+                <section class="card" id="equalResults" aria-label="Result" data-i18n-label="result" hidden></section>
             </div>
         </main>
     </div>
@@ -373,6 +396,148 @@
     <script>
         const $ = id => document.getElementById(id);
 
+        // Every text on the page, in both languages
+
+        const arabicPlural = new Intl.PluralRules('ar');
+
+        function arabicPeople(count) {
+            return {
+                one: 'شخص واحد',
+                two: 'شخصين',
+                few: `${count} أشخاص`,
+                many: `${count} شخصًا`,
+            }[arabicPlural.select(count)] || `${count} شخص`;
+        }
+
+        const TEXT = {
+            en: {
+                title: 'Splitify - Bill Splitter',
+                tagline: 'Work out what everyone owes, with service and tax included.',
+                currency: 'EGP',
+                zero: '0.00 EGP',
+                theme: 'Theme',
+                lightMode: 'Light mode',
+                darkMode: 'Dark mode',
+                splitMethod: 'How to split the bill',
+                byOrder: 'By order',
+                equally: 'Equally',
+                addPersonTitle: 'Add a person',
+                name: 'Name',
+                namePlaceholder: 'Enter a name',
+                itemPrice: 'Item price',
+                add: 'Add',
+                addItem: 'Add item',
+                addPerson: 'Add person',
+                totalBill: 'Total bill',
+                beforeFees: 'Before service and tax',
+                numPeople: 'Number of people',
+                calculate: 'Calculate',
+                serviceAndTax: 'Service and tax',
+                service: 'Service',
+                tax: 'Tax',
+                servicePercent: 'Service percentage',
+                taxPercent: 'Tax percentage',
+                includeService: 'Include service',
+                includeTax: 'Include tax',
+                people: 'People',
+                billSummary: 'Bill summary',
+                subtotal: 'Subtotal',
+                grandTotal: 'Grand total',
+                result: 'Result',
+                item: number => `Item ${number}`,
+                remove: 'Remove',
+                removeItem: number => `Remove item ${number}`,
+                resetAll: 'Reset all',
+                confirmReset: 'Do you want to delete all data?',
+                eachPays: 'Each person pays',
+                splitBetween: count => `Split between ${count} ${count === 1 ? 'person' : 'people'}`,
+                payExtra: (count, amount) => `${count} of them ${count === 1 ? 'pays' : 'pay'} ${amount} to match the total.`,
+                emptyOrder: 'Add a person and their items to see what they owe.',
+                emptyEqual: 'Enter the bill and the number of people to see each share.',
+                nameError: 'Enter a name.',
+                priceError: 'Enter a price above 0.',
+                noItemsError: 'Add at least one item.',
+                billError: 'Enter an amount above 0.',
+                peopleError: 'Enter 1 or more people.',
+            },
+            ar: {
+                title: 'Splitify - تقسيم الفاتورة',
+                tagline: 'اعرف نصيب كل شخص، شامل الخدمة والضريبة.',
+                currency: 'ج.م',
+                zero: '0.00 ج.م',
+                theme: 'المظهر',
+                lightMode: 'الوضع الفاتح',
+                darkMode: 'الوضع الداكن',
+                splitMethod: 'طريقة تقسيم الفاتورة',
+                byOrder: 'حسب الطلب',
+                equally: 'بالتساوي',
+                addPersonTitle: 'إضافة شخص',
+                name: 'الاسم',
+                namePlaceholder: 'اكتب الاسم',
+                itemPrice: 'سعر الصنف',
+                add: 'إضافة',
+                addItem: 'إضافة صنف',
+                addPerson: 'إضافة الشخص',
+                totalBill: 'إجمالي الفاتورة',
+                beforeFees: 'قبل الخدمة والضريبة',
+                numPeople: 'عدد الأشخاص',
+                calculate: 'احسب',
+                serviceAndTax: 'الخدمة والضريبة',
+                service: 'الخدمة',
+                tax: 'الضريبة',
+                servicePercent: 'نسبة الخدمة',
+                taxPercent: 'نسبة الضريبة',
+                includeService: 'إضافة الخدمة',
+                includeTax: 'إضافة الضريبة',
+                people: 'الأشخاص',
+                billSummary: 'ملخص الفاتورة',
+                subtotal: 'المجموع الفرعي',
+                grandTotal: 'الإجمالي',
+                result: 'النتيجة',
+                item: number => `الصنف ${number}`,
+                remove: 'حذف',
+                removeItem: number => `حذف الصنف ${number}`,
+                resetAll: 'مسح الكل',
+                confirmReset: 'هل تريد مسح كل البيانات؟',
+                eachPays: 'نصيب كل شخص',
+                splitBetween: count => `مقسمة على ${arabicPeople(count)}`,
+                payExtra: (count, amount) => `المطلوب من ${arabicPeople(count)} ${amount}${count === 1 ? '' : ' لكل واحد'} ليكتمل الإجمالي.`,
+                emptyOrder: 'أضف شخصًا وأصنافه لتعرف المطلوب منه.',
+                emptyEqual: 'اكتب قيمة الفاتورة وعدد الأشخاص لتعرف نصيب كل واحد.',
+                nameError: 'اكتب الاسم.',
+                priceError: 'اكتب سعرًا أكبر من صفر.',
+                noItemsError: 'أضف صنفًا واحدًا على الأقل.',
+                billError: 'اكتب مبلغًا أكبر من صفر.',
+                peopleError: 'اكتب عددًا من 1 فأكثر.',
+            },
+        };
+
+        function t(key, ...values) {
+            const text = TEXT[lang][key];
+            return typeof text === 'function' ? text(...values) : text;
+        }
+
+        function translatePage() {
+            document.title = t('title');
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                if (el.dataset.i18n) el.textContent = t(el.dataset.i18n);
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+            document.querySelectorAll('[data-i18n-label]').forEach(el => {
+                el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+                if (el.title) el.title = t(el.dataset.i18nLabel);
+            });
+
+            // The button shows the language it switches to
+            const button = $('languageBtn');
+            button.lang = lang === 'ar' ? 'en' : 'ar';
+            button.textContent = lang === 'ar' ? 'EN' : 'ع';
+            button.title = lang === 'ar' ? 'English' : 'العربية';
+            button.setAttribute('aria-label', button.title);
+
+            renderCurrentItems();
+            render();
+        }
         let people = [];
         let currentItems = [];
         let equalBill = null; // Last bill calculated in Equally mode
@@ -383,7 +548,7 @@
         }
 
         function formatMoney(amount) {
-            return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' EGP';
+            return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0' + t('currency');
         }
 
         // Show names as plain text, even if they contain HTML characters
@@ -410,18 +575,19 @@
         }
 
         function billRows(bill) {
-            return row('Subtotal', bill.subtotal) +
-                row(`Service (${getPercent('service')}%)`, bill.service) +
-                row(`Tax (${getPercent('tax')}%)`, bill.tax) +
-                row('Grand total', bill.total, 'grand');
+            return row(t('subtotal'), bill.subtotal) +
+                row(`${t('service')} (${getPercent('service')}%)`, bill.service) +
+                row(`${t('tax')} (${getPercent('tax')}%)`, bill.tax) +
+                row(t('grandTotal'), bill.total, 'grand');
         }
 
         // Show a message under a field, or clear it when there is no message
-        function setError(inputId, errorId, message) {
-            $(errorId).textContent = message;
-            $(errorId).hidden = !message;
-            $(inputId).setAttribute('aria-invalid', String(!!message));
-            if (message) $(inputId).focus();
+        function setError(inputId, errorId, key) {
+            $(errorId).dataset.i18n = key;
+            $(errorId).textContent = key ? t(key) : '';
+            $(errorId).hidden = !key;
+            $(inputId).setAttribute('aria-invalid', String(!!key));
+            if (key) $(inputId).focus();
         }
 
         // By order
@@ -429,7 +595,7 @@
         function addItem() {
             const price = roundMoney(parseFloat($('itemPrice').value));
             if (isNaN(price) || price <= 0) {
-                setError('itemPrice', 'itemError', 'Enter a price above 0.');
+                setError('itemPrice', 'itemError', 'priceError');
                 return;
             }
             setError('itemPrice', 'itemError', '');
@@ -452,8 +618,8 @@
             $('currentOrder').hidden = currentItems.length === 0;
             $('itemsList').innerHTML = currentItems.map((price, index) => `
                 <li class="line">
-                    <button class="button-minus" type="button" onclick="removeItem(${index})" aria-label="Remove item ${index + 1}"></button>
-                    <span>Item ${index + 1}</span>
+                    <button class="button-minus" type="button" onclick="removeItem(${index})" aria-label="${t('removeItem', index + 1)}"></button>
+                    <span>${t('item', index + 1)}</span>
                     <span class="amount">${formatMoney(price)}</span>
                 </li>
             `).join('');
@@ -462,8 +628,8 @@
 
         function addPerson() {
             const name = $('personName').value.trim();
-            setError('itemPrice', 'itemError', currentItems.length ? '' : 'Add at least one item.');
-            setError('personName', 'nameError', name ? '' : 'Enter a name.');
+            setError('itemPrice', 'itemError', currentItems.length ? '' : 'noItemsError');
+            setError('personName', 'nameError', name ? '' : 'nameError');
             if (!name || currentItems.length === 0) return;
 
             people.push({ name, items: currentItems, amount: sumItems(currentItems) });
@@ -492,12 +658,12 @@
                             <p class="amount">${formatMoney(bill.total)}</p>
                         </div>
                         <dl>
-                            ${person.items.map((price, i) => row(`Item ${i + 1}`, price)).join('')}
-                            ${person.items.length > 1 ? row('Subtotal', bill.subtotal, 'strong') : ''}
-                            ${row('Service', bill.service)}
-                            ${row('Tax', bill.tax)}
+                            ${person.items.map((price, i) => row(t('item', i + 1), price)).join('')}
+                            ${person.items.length > 1 ? row(t('subtotal'), bill.subtotal, 'strong') : ''}
+                            ${row(t('service'), bill.service)}
+                            ${row(t('tax'), bill.tax)}
                         </dl>
-                        <button class="button-row" type="button" onclick="removePerson(${index})">Remove<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
+                        <button class="button-row" type="button" onclick="removePerson(${index})">${t('remove')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
                     </article>
                 `;
             }).join('');
@@ -513,8 +679,8 @@
             const validBill = totalBill > 0;
             const validPeople = numPeople >= 1;
 
-            setError('numPeople', 'peopleError', validPeople ? '' : 'Enter 1 or more people.');
-            setError('totalBillAmount', 'billError', validBill ? '' : 'Enter an amount above 0.');
+            setError('numPeople', 'peopleError', validPeople ? '' : 'peopleError');
+            setError('totalBillAmount', 'billError', validBill ? '' : 'billError');
             if (!validBill || !validPeople) return;
 
             equalBill = { totalBill, numPeople };
@@ -533,10 +699,10 @@
 
             $('equalResults').innerHTML = `
                 <div class="share">
-                    <p>Each person pays</p>
+                    <p>${t('eachPays')}</p>
                     <p class="amount">${formatMoney(perPerson)}</p>
-                    <p>Split between ${numPeople} ${numPeople === 1 ? 'person' : 'people'}</p>
-                    ${payExtra ? `<p class="note">${payExtra} of them ${payExtra === 1 ? 'pays' : 'pay'} ${formatMoney(perPerson + 0.01)} to match the total.</p>` : ''}
+                    <p>${t('splitBetween', numPeople)}</p>
+                    ${payExtra ? `<p class="note">${t('payExtra', payExtra, formatMoney(perPerson + 0.01))}</p>` : ''}
                 </div>
                 <dl class="bill">${billRows(bill)}</dl>
             `;
@@ -553,9 +719,7 @@
             $('individualResults').hidden = equalMode || !hasResults;
             $('equalResults').hidden = !equalMode || !hasResults;
             $('emptyState').hidden = hasResults;
-            $('emptyState').textContent = equalMode ?
-                'Enter the bill and the number of people to see each share.' :
-                'Add a person and their items to see what they owe.';
+            $('emptyState').textContent = t(equalMode ? 'emptyEqual' : 'emptyOrder');
 
             ['service', 'tax'].forEach(name => {
                 $(name + 'Toggle').closest('.fee').classList.toggle('is-off', !$(name + 'Toggle').checked);
@@ -567,7 +731,7 @@
         }
 
         function resetAll() {
-            if (!confirm('Do you want to delete all data?')) return;
+            if (!confirm(t('confirmReset'))) return;
             people = [];
             currentItems = [];
             $('servicePercent').value = '12';
@@ -594,9 +758,14 @@
             button.addEventListener('click', () => chooseTheme(button.dataset.setTheme));
         });
 
+        $('languageBtn').addEventListener('click', () => {
+            setLanguage(lang === 'ar' ? 'en' : 'ar');
+            try { localStorage.setItem('splitify-language', lang); } catch { /* Not saved, but still applied */ }
+            translatePage();
+        });
+
         applyTheme();
-        renderCurrentItems();
-        render();
+        translatePage();
     </script>
 </body>
 </html>

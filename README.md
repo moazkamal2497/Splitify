@@ -17,6 +17,7 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 - **Service and tax:** change either percentage or switch it off. The defaults are 12% service and 14% tax.
 - **Clear breakdown:** see the subtotal, service, tax and total per person and for the whole bill.
 - **Light and dark:** switch with the sun and moon buttons. Your choice is remembered, and until you pick one the design follows your device setting.
+- **Arabic and English:** switch with one button. Arabic runs right to left, and your choice is remembered.
 - **Any screen size:** the layout adapts to phones and computers.
 
 Amounts are shown in Egyptian pounds (EGP).
