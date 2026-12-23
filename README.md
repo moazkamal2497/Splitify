@@ -42,11 +42,11 @@ Download the repository and open `index.html` in a browser. There is nothing to 
 
 ## Built with
 
-HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages. Receipts are read on the device with [Tesseract.js](https://github.com/naptha/tesseract.js), or by the optional [online reader](worker/README.md).
+HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages. Receipts are read by a small [online reader](worker/README.md) on Cloudflare Workers AI, or on the device with [Tesseract.js](https://github.com/naptha/tesseract.js) when it isn't available.
 
 ## Good to know
 
-Names and amounts stay in the open page and are not saved. Refreshing clears them.
+Names and amounts stay in the open page and are not saved. Refreshing clears them. Receipt photos are sent to Cloudflare to be read, and Splitify doesn't keep them.
 
 Receipt reading makes mistakes, especially with faded or badly lit photos, so check the items before splitting the bill. Splitify warns you when they don't match the total on the receipt.
 

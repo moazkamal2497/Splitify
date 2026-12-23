@@ -1,8 +1,8 @@
 // Receipt mode: photograph a receipt, check the items, then choose who had what.
 // Loaded before the main script in index.html, and uses its helpers ($, t, formatMoney, calculateBill...).
 
-// Address of the online reader (see worker/README.md). While empty, receipts are read on the device.
-const RECEIPT_READER_URL = '';
+// Address of the online reader (see worker/README.md). When it's empty or doesn't answer, receipts are read on the device.
+const RECEIPT_READER_URL = 'https://splitify-receipt.moazkamal2497.workers.dev/';
 
 const RECEIPT_TEXT = {
     en: {
@@ -23,6 +23,8 @@ const RECEIPT_TEXT = {
         readerError: 'The reader couldn\'t be downloaded. Connect to the internet and try again, or type the items.',
         reviewTitle: 'Check the items',
         checkCarefully: 'This was read on your device, so check every name and price.',
+        checkMarked: 'Items with a coloured edge weren\'t clear. Check those first, then the rest.',
+        totalUnsure: 'The total matches, but some prices weren\'t clear. Check the marked items.',
         itemName: 'Item name',
         itemColumn: 'Item',
         unitPrice: 'Price',
@@ -74,6 +76,8 @@ const RECEIPT_TEXT = {
         readerError: 'تعذر تنزيل أداة القراءة. اتصل بالإنترنت وجرّب مرة أخرى، أو اكتب الأصناف.',
         reviewTitle: 'مراجعة الأصناف',
         checkCarefully: 'القراءة تمت على جهازك، فراجع كل اسم وسعر.',
+        checkMarked: 'الأصناف اللي عليها خط ملوّن مكانتش واضحة. راجعها الأول، وبعدها الباقي.',
+        totalUnsure: 'الإجمالي مطابق، لكن فيه أسعار مكانتش واضحة. راجع الأصناف المعلّمة.',
         itemName: 'اسم الصنف',
         itemColumn: 'الصنف',
         unitPrice: 'السعر',
@@ -179,6 +183,7 @@ function useReading(result, onDevice) {
         price: roundMoney(item.price),
         unit: item.unit || roundMoney(item.price / (item.quantity || 1)),
         quantity: item.quantity || 1,
+        unsure: item.unsure,
         guests: new Set(),
     }));
     receipt.total = result.total || null;
@@ -228,8 +233,17 @@ async function loadPhoto(file) {
     return canvas;
 }
 
-async function readOnline(canvas) {
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+async function readOnline(photo) {
+    // Only the paper, enlarged: with the table around it, a tilted receipt can be read one row off
+    const paper = cropToPaper(photo);
+    const scale = Math.min(2.2, 1400 / paper.width, 2800 / paper.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(paper.width * scale);
+    canvas.height = Math.round(paper.height * scale);
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(paper, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
     const response = await fetch(RECEIPT_READER_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'image/jpeg' },
@@ -237,7 +251,9 @@ async function readOnline(canvas) {
         signal: AbortSignal.timeout(60000),
     });
     if (!response.ok) throw new Error(`Reader answered ${response.status}`);
-    return cleanReading(await response.json());
+    const reading = cleanReading(await response.json());
+    reading.items.forEach(item => { item.name = correctMenuWords(item.name); });
+    return reading;
 }
 
 // Never trust the shape of what a reader returns
@@ -250,6 +266,7 @@ function cleanReading(data) {
             name: item.name.trim().slice(0, 80),
             price: item.price,
             unit: amount(item.unit),
+            unsure: item.unsure === true,
             quantity: Number.isInteger(item.quantity) && item.quantity > 0 && item.quantity <= 50 ? item.quantity : 1,
         }));
     return {
@@ -329,9 +346,13 @@ async function readOnThisDevice(canvas, onProgress) {
             if (isClose(best.reading)) break;
         }
         await readMissingAmounts(best.reading, (top, bottom) => readCloser(best.image, top, bottom));
-        best.reading.items.forEach(item => {
-            item.name = correctMenuWords(item.name);
+        const mostlyArabic = best.reading.items.filter(item => arabicLetters(item.name) >= 3).length >= best.reading.items.length / 3;
+        best.reading.items.forEach((item, index) => {
+            // On an Arabic receipt, a few odd Latin letters are a misread name
+            const isGarbled = item.score < 150 && (mostlyArabic ? arabicLetters(item.name) < 3 : letterCount(item.name) < 3);
+            item.name = isGarbled ? t('item', index + 1) : correctMenuWords(item.name);
             item.unit = printedUnitPrice(item);
+            item.unsure = isGarbled || (!item.free && !trustedPrices(item).includes(item.price));
         });
         return cleanReading(best.reading);
     } finally {
@@ -892,16 +913,25 @@ function checkQuantity({ text, price, prices, quantity }) {
     return fits || quantity;
 }
 
-// When a line holds several numbers, choose the ones that add up to the printed total. Only a few lines
-// may change: with more, an unrelated mix could add up by chance and hide a mistake
+// Prices on this line that were read in full, such as "60.00", or that equal unit price × quantity
+function trustedPrices({ text, prices, quantity }) {
+    const clear = (text.match(/\d+\.\d{2}(?!\d)/g) || []).map(Number);
+    return prices.filter(price => clear.includes(price) ||
+        (quantity > 1 && clear.some(unit => Math.abs(unit * quantity - price) <= quantity * 0.01 + 0.001)));
+}
+
+// When a line holds several numbers, choose the ones that add up to the printed total. This may change one
+// line, and only to a price that was read in full. Anything looser finds a mix that adds up by chance, and
+// then wrong prices look right
 function matchPricesToTotal(result) {
-    const mostChanges = Math.max(1, Math.floor(result.items.length / 4));
+    const mostChanges = 1;
     const target = result.subtotal || (result.total ? result.total - (result.service || 0) - (result.tax || 0) : 0);
     const goal = Math.round(target * 100);
     if (goal <= 0 || result.items.length === 0) return;
 
     let sums = new Map([[0, { cost: 0, picks: [] }]]);
-    for (const { prices } of result.items) {
+    for (const item of result.items) {
+        const prices = [...new Set([item.prices[0], ...trustedPrices(item)])];
         const next = new Map();
         for (const [sum, { cost, picks }] of sums) {
             prices.forEach((price, position) => {
@@ -1017,12 +1047,13 @@ function renderScan() {
 
 function renderReview() {
     $('reviewNote').hidden = !receipt.readOnDevice;
+    $('reviewNote').textContent = t(receipt.items.some(item => item.unsure) ? 'checkMarked' : 'checkCarefully');
     const inputValue = amount => (amount === null ? '' : amount.toFixed(2));
     $('reviewItems').innerHTML = receipt.items.map((item, index) => {
         const name = item.name || t('itemName');
         const label = key => escapeAttribute(`${t(key)}: ${name}`);
         return `
-            <li class="review-item">
+            <li class="review-item ${item.unsure ? 'is-unsure' : ''}">
                 <button class="button-minus" type="button" data-remove-item="${index}" aria-label="${escapeAttribute(t('removeNamed', name))}"></button>
                 <textarea class="name-input" rows="1" dir="auto" data-item-name="${index}" placeholder="${escapeAttribute(t('itemName'))}" aria-label="${escapeAttribute(t('itemName'))}">${escapeHtml(item.name)}</textarea>
                 <input type="number" inputmode="decimal" step="0.01" min="0" data-item-unit="${index}" value="${inputValue(item.unit)}" placeholder="0.00" aria-label="${label('unitPrice')}">
@@ -1053,8 +1084,10 @@ function renderReviewTotals() {
 
     // Restaurants often round the total, so up to 1 EGP is fine
     $('reviewMatch').hidden = !receipt.total;
-    $('reviewMatch').classList.toggle('is-warning', difference > 1);
-    $('reviewMatch').textContent = difference > 1 ? t('totalDiffers', formatMoney(difference)) : t('totalMatches');
+    const unsure = receipt.items.some(item => item.unsure);
+    $('reviewMatch').classList.toggle('is-warning', difference > 1 || unsure);
+    $('reviewMatch').textContent = difference > 1 ? t('totalDiffers', formatMoney(difference)) :
+        t(unsure ? 'totalUnsure' : 'totalMatches');
 }
 
 function printedRows({ subtotal, service, tax, rounding, total }) {
@@ -1168,6 +1201,7 @@ function editAmounts(input) {
     const { itemUnit, itemQuantity, itemPrice } = input.dataset;
     const index = itemUnit ?? itemQuantity ?? itemPrice;
     const item = receipt.items[index];
+    markChecked(input, item);
     const typed = parseFloat(input.value);
     const amount = typed >= 0 ? roundMoney(typed) : null;
 
@@ -1182,6 +1216,12 @@ function editAmounts(input) {
         showAmount('price', index, item.price);
     }
     renderReviewTotals();
+}
+
+// Once someone edits an item, it no longer needs a mark
+function markChecked(input, item) {
+    item.unsure = false;
+    input.closest('.review-item').classList.remove('is-unsure');
 }
 
 function showAmount(field, index, amount) {
@@ -1228,6 +1268,8 @@ function setUpReceipt() {
         const { itemName } = event.target.dataset;
         if (itemName !== undefined) {
             receipt.items[itemName].name = event.target.value.replace(/\n/g, ' ');
+            markChecked(event.target, receipt.items[itemName]);
+            renderReviewTotals();
             fitNames();
         } else {
             editAmounts(event.target);

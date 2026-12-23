@@ -75,6 +75,7 @@
             --green: #34c759;
             --red: #d70015;
             --red-fill: #ff3b30;
+            --orange: #e07b00;
         }
 
         :root[data-theme="dark"] {
@@ -92,6 +93,7 @@
             --green: #30d158;
             --red: #ff6961;
             --red-fill: #ff453a;
+            --orange: #ff9f0a;
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -229,6 +231,8 @@
         .review-head span:first-child { grid-column: 2; padding: 0 6px; text-align: start; }
         .review-item { min-height: 44px; font-size: 0.875rem; }
         .review-item:last-child { border-bottom: 0; }
+        .review-item.is-unsure { box-shadow: inset 3px 0 0 var(--orange); }
+        [dir="rtl"] .review-item.is-unsure { box-shadow: inset -3px 0 0 var(--orange); }
         .review-item .button-minus { margin-inline: -9px; }
         .review-item .name-input { display: block; width: 100%; height: auto; padding: 5px 6px; background: none; border: 0; border-radius: 8px; color: inherit; font: inherit; line-height: 1.3; resize: none; overflow: hidden; }
         .review-item input { width: 100%; min-width: 0; height: 32px; padding: 0; background: var(--page); border: 0; border-radius: 8px; text-align: center; }
@@ -439,7 +443,7 @@
                             <ul id="reviewItems"></ul>
                             <div class="line"><button class="link-button" type="button" id="addRowBtn" data-i18n="addRow">Add an item</button></div>
                         </div>
-                        <p class="note" id="reviewNote" data-i18n="checkCarefully" hidden></p>
+                        <p class="note" id="reviewNote" hidden></p>
                         <div class="card" style="margin-top: 16px">
                             <dl class="bill" id="reviewTotals"></dl>
                             <p class="status" id="reviewMatch"></p>
