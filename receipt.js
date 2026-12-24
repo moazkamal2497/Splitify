@@ -1,8 +1,9 @@
 // Receipt mode: photograph a receipt, check the items, then choose who had what.
 // Loaded before the main script in index.html, and uses its helpers ($, t, formatMoney, calculateBill...).
 
-// Address of the online reader (see worker/README.md). When it's empty or doesn't answer, receipts are read on the device.
-const RECEIPT_READER_URL = 'https://splitify-receipt.moazkamal2497.workers.dev/';
+// Addresses of the online reader (see worker/README.md). Some networks block one of them, so the first to answer
+// is used. When the list is empty or none answers, receipts are read on the device.
+const RECEIPT_READER_URLS = ['https://splitify-receipt.moazkamal2497.workers.dev/'];
 
 const RECEIPT_TEXT = {
     en: {
@@ -144,7 +145,7 @@ let lastFile = null; // To read the same photo again
 // How long to wait for the online reader, in milliseconds
 const REACH_PATIENCE = 12000; // To reach it, before reading on the device as well
 const READ_PATIENCE = 15000; // For its answer, once reached, before the same
-const LAST_PATIENCE = 8000; // For its answer, once the device has finished
+const LAST_PATIENCE = 20000; // For its answer, once the device has finished
 
 const escapeAttribute = text => escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -195,13 +196,14 @@ async function readBestWay(photo, show) {
         show('readingDevice', 0);
         return readOnThisDevice(photo, percent => show('readingDevice', percent));
     };
-    if (!RECEIPT_READER_URL) return { result: await readHere(), onDevice: true };
+    if (RECEIPT_READER_URLS.length === 0) return { result: await readHere(), onDevice: true };
 
     show('reading');
     const search = { reached: false, stopped: false, problem: '' };
     const online = (async () => {
-        if (!(await reachReader(search))) return null;
-        const result = await readOnline(photo);
+        const url = await reachReader(search);
+        if (!url) return null;
+        const result = await readOnline(photo, url);
         return result.items.length > 0 ? result : null;
     })().catch(problem => {
         search.problem = describeProblem(problem);
@@ -239,18 +241,20 @@ async function reachReader(search) {
         const stop = new AbortController();
         const timer = setTimeout(() => stop.abort(), 4000);
         try {
-            await fetch(RECEIPT_READER_URL, { mode: 'no-cors', cache: 'no-store', signal: stop.signal });
+            const url = await Promise.any(RECEIPT_READER_URLS.map(address =>
+                fetch(address, { mode: 'no-cors', cache: 'no-store', signal: stop.signal }).then(() => address)));
             search.reached = true;
             search.problem = '';
-            return true;
+            return url;
         } catch (problem) {
-            search.problem = describeProblem(problem);
+            search.problem = describeProblem(problem.errors ? problem.errors[0] : problem);
         } finally {
             clearTimeout(timer);
         }
     }
-    return false;
+    return null;
 }
+
 function useReading(result, onDevice) {
     receipt.items = result.items.map(item => ({
         name: item.name,
@@ -307,20 +311,21 @@ async function loadPhoto(file) {
     return canvas;
 }
 
-async function readOnline(photo) {
-    // Only the paper, enlarged: with the table around it, a tilted receipt can be read one row off
+async function readOnline(photo, url) {
+    // Only the paper, enlarged: with the table around it, a tilted receipt can be read one row off.
+    // A bigger or finer picture reads the same, but takes twice as long to send
     const paper = cropToPaper(photo);
-    const scale = Math.min(2.2, 1400 / paper.width, 2800 / paper.height);
+    const scale = Math.min(2.2, 1200 / paper.width, 2400 / paper.height);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(paper.width * scale);
     canvas.height = Math.round(paper.height * scale);
     const context = canvas.getContext('2d');
     context.imageSmoothingQuality = 'high';
     context.drawImage(paper, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.7));
     // Safari can lose a file sent from a page with a service worker (WebKit bug 319985), so send its bytes
     const bytes = await blob.arrayBuffer();
-    const response = await fetch(RECEIPT_READER_URL, {
+    const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'image/jpeg' },
         body: bytes,
@@ -431,6 +436,8 @@ async function readOnThisDevice(canvas, onProgress) {
         part = 6; // Only small details are left
         await readMissingAmounts(best.reading, (top, bottom) => readCloser(best.image, top, bottom));
         const mostlyArabic = best.reading.items.filter(item => arabicLetters(item.name) >= 3).length >= best.reading.items.length / 3;
+        // A discount of 0.00 looks like something free
+        best.reading.items = best.reading.items.filter(item => !(item.free && /خصم|discount/i.test(item.name)));
         best.reading.items.forEach((item, index) => {
             // On an Arabic receipt, a few odd Latin letters are a misread name
             const isGarbled = item.score < 150 && (mostlyArabic ? arabicLetters(item.name) < 3 : letterCount(item.name) < 3);
@@ -599,6 +606,7 @@ function correctMenuWords(name) {
         return word;
     }).replace(/(^|\s)بلو ب[\u0621-\u064a]{2,4}(?=\s|$)/g, '$1بلو بيري').replace(/[\u0621-\u064a]{4,}/g, word => {
         const plain = plainArabic(word);
+        if (plain === 'زيادي') return 'زبادي'; // Not a word, and as close to زياده
         if (knownWords.has(plain)) return word;
         const allowed = plain.length >= 7 ? 2 : 1;
         const matches = MENU_WORDS
@@ -1124,7 +1132,7 @@ function renderScan() {
     $('scanButtons').hidden = busy;
     $('scanStatus').hidden = !busy;
     if (busy) $('scanStatusText').textContent = t(receipt.status.key, receipt.status.value);
-    $('scanPrivacy').textContent = t(RECEIPT_READER_URL ? 'privacyOnline' : 'privacyDevice');
+    $('scanPrivacy').textContent = t(RECEIPT_READER_URLS.length > 0 ? 'privacyOnline' : 'privacyDevice');
     $('scanError').hidden = !receipt.error;
     $('scanError').textContent = receipt.error ? t(receipt.error) : '';
 }
