@@ -1,6 +1,6 @@
 # Online receipt reader
 
-An optional Cloudflare Worker that reads receipt photos more accurately than a phone can. Splitify works without it: while `RECEIPT_READER_URL` in `receipt.js` is empty, receipts are read on the device.
+An optional Cloudflare Worker that reads receipt photos more accurately than a phone can. Splitify works without it: while the `RECEIPT_READER_URLS` list in `receipt.js` is empty, receipts are read on the device.
 
 It uses the `@cf/qwen/qwen3.8-27b` model on Cloudflare Workers AI. There are no API keys, and the worker stores nothing.
 
@@ -10,7 +10,7 @@ It uses the `@cf/qwen/qwen3.8-27b` model on Cloudflare Workers AI. There are no 
 2. Open **Workers & Pages** and create a Worker from the "Hello World" starter. Name it `splitify-receipt` and deploy it.
 3. Open the Worker's settings, add a **Workers AI** binding, and name it exactly `AI`.
 4. Choose **Edit code**, replace everything with the contents of `worker.js`, and deploy.
-5. Copy the Worker's address into `RECEIPT_READER_URL` in `receipt.js`, then upload `receipt.js`.
+5. Add the Worker's address to the `RECEIPT_READER_URLS` list in `receipt.js`, then upload `receipt.js`.
 
 With the Wrangler command line tool, `wrangler deploy` in this folder does steps 2 to 4 and also adds a limit per visitor.
 
