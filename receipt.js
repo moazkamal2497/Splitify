@@ -46,7 +46,6 @@ const RECEIPT_TEXT = {
         reviewError: 'Give every item a name and a price.',
         chooseWho: 'Choose who had what',
         startOver: 'New receipt',
-        confirmStartOver: 'Delete this receipt and start again?',
         guestsTitle: 'Who was there?',
         guestName: 'Name',
         addGuest: 'Add',
@@ -103,7 +102,6 @@ const RECEIPT_TEXT = {
         reviewError: 'اكتب لكل صنف اسمًا وسعرًا.',
         chooseWho: 'اختر من طلب إيه',
         startOver: 'فاتورة جديدة',
-        confirmStartOver: 'هل تريد مسح الفاتورة والبدء من جديد؟',
         guestsTitle: 'مين كان موجود؟',
         guestName: 'الاسم',
         addGuest: 'إضافة',
@@ -160,30 +158,23 @@ async function readPhoto(file) {
         renderReceipt();
     };
 
+    lastFile = file;
     receipt.error = '';
     show('preparing');
 
-    lastFile = file;
-    receipt.onlineProblem = '';
-    receipt.onlineDetail = '';
-    let result = null;
-    let onDevice = false;
+    let reading = null;
     let error = 'readError';
     try {
-        ({ result, onDevice } = await readBestWay(await loadPhoto(file), show));
+        reading = await readBestWay(await loadPhoto(file), show);
     } catch (problem) {
         if (problem && problem.message === 'photo') error = 'photoError';
         else if (!navigator.onLine || (problem && problem.message === 'reader')) error = 'readerError';
-        result = null;
     }
     if (job !== readingJob) return;
 
     receipt.status = null;
-    if (!result || result.items.length === 0) {
-        receipt.error = error;
-    } else {
-        useReading(result, onDevice);
-    }
+    if (reading && reading.result.items.length > 0) withFees('receipt', () => useReading(reading));
+    else receipt.error = error;
     renderReceipt();
 }
 
@@ -215,20 +206,19 @@ async function readBestWay(photo, show) {
     if (answer === undefined && search.reached) answer = await Promise.race([online, wait(READ_PATIENCE)]);
     if (answer) return { result: answer, onDevice: false };
 
-    const device = readHere().catch(problem => ({ items: [], problem }));
+    const device = readHere().catch(failure => ({ items: [], failure }));
     const result = await Promise.race([online.then(late => late || device), device]);
     if (answer === undefined) {
-        const patience = result.problem ? READ_PATIENCE : search.reached ? LAST_PATIENCE : 0;
+        const patience = result.failure ? READ_PATIENCE : search.reached ? LAST_PATIENCE : 0;
         const late = await Promise.race([online, wait(patience)]);
         if (late) return { result: late, onDevice: false };
         answer = late;
     }
     search.stopped = true;
-    if (result.problem) throw result.problem;
+    if (result.failure) throw result.failure;
 
-    receipt.onlineProblem = !search.reached ? 'readerUnreachable' : answer === null ? 'readerFailed' : 'readerSlow';
-    receipt.onlineDetail = search.problem;
-    return { result, onDevice: true };
+    const problem = !search.reached ? 'readerUnreachable' : answer === null ? 'readerFailed' : 'readerSlow';
+    return { result, onDevice: true, problem, detail: search.problem };
 }
 
 const describeProblem = problem => `${(problem && problem.name) || 'Error'}: ${(problem && problem.message) || problem}`.slice(0, 80);
@@ -255,7 +245,7 @@ async function reachReader(search) {
     return null;
 }
 
-function useReading(result, onDevice) {
+function useReading({ result, onDevice, problem = '', detail = '' }) {
     receipt.items = result.items.map(item => ({
         name: item.name,
         price: roundMoney(item.price),
@@ -267,6 +257,8 @@ function useReading(result, onDevice) {
     receipt.total = result.total || null;
     receipt.printed = { subtotal: result.subtotal, service: result.service, tax: result.tax };
     receipt.readOnDevice = onDevice;
+    receipt.onlineProblem = problem;
+    receipt.onlineDetail = detail;
     receipt.step = 'review';
 
     // Take service and tax from the receipt. Switch off one that isn't printed: the online reader says so,
@@ -284,10 +276,9 @@ function setFee(name, amount, base, switchOffIfMissing) {
     if (exact > 0) {
         const whole = Math.round(exact);
         const isWhole = Math.abs(base * whole / 100 - amount) < 0.5;
-        $(name + 'Percent').value = isWhole ? whole : exact.toFixed(2);
-        $(name + 'Toggle').checked = true;
+        changeFees({ [name + 'Percent']: isWhole ? String(whole) : exact.toFixed(2), [name + 'Toggle']: true });
     } else if (switchOffIfMissing) {
-        $(name + 'Toggle').checked = false;
+        changeFees({ [name + 'Toggle']: false });
     }
 }
 
@@ -1089,6 +1080,27 @@ function printedBill(bill) {
     return { ...amounts, rounding: roundMoney(total - amounts.subtotal - amounts.service - amounts.tax), total };
 }
 
+// What each person pays. Once every item is shared out, it adds up to the printed total exactly
+function billByPerson() {
+    const { people, unassigned } = shareOut();
+    const eaters = people.filter(person => person.items.length > 0);
+    const bills = eaters.map(person => calculateBill(person.amount));
+    const totals = { subtotal: 0, service: 0, tax: 0, total: 0 };
+    bills.forEach(bill => {
+        Object.keys(totals).forEach(key => { totals[key] = roundMoney(totals[key] + bill[key]); });
+    });
+    const printed = unassigned.length === 0 ? printedBill(totals) : null;
+    const roundings = spreadRounding(printed ? printed.total - totals.total : 0, bills.map(bill => bill.total));
+    return { eaters, bills, roundings, unassigned, printed, totals };
+}
+
+function receiptTotal() {
+    const { eaters, unassigned, printed, totals } = billByPerson();
+    if (eaters.length > 0 && unassigned.length === 0) return (printed || totals).total;
+    const bill = calculateBill(sumPrices(receipt.items));
+    return (printedBill(bill) || bill).total;
+}
+
 // Spread a few piastres over people, by how much each one pays
 function spreadRounding(difference, amounts) {
     const sum = amounts.reduce((all, amount) => all + amount, 0);
@@ -1114,17 +1126,18 @@ function splitIntoUnits(index) {
 
 // ---- Drawing the screen ----
 
-
 function renderReceipt() {
-    const scanning = receipt.step === 'scan';
-    $('scanStep').hidden = !scanning;
-    $('reviewStep').hidden = receipt.step !== 'review';
-    $('assignStep').hidden = receipt.step !== 'assign';
+    saveSoon();
+    if (shownMode !== 'receipt') return; // A photo can finish reading after switching to another mode
+    const step = receipt.status ? 'scan' : receipt.step; // Reading again keeps the items, in case it's cancelled
+    $('scanStep').hidden = step !== 'scan';
+    $('reviewStep').hidden = step !== 'review';
+    $('assignStep').hidden = step !== 'assign';
 
-    if (scanning) renderScan();
-    if (receipt.step === 'review') renderReview();
-    if (receipt.step === 'assign') renderAssign();
-    renderReceiptResults();
+    if (step === 'scan') renderScan();
+    if (step === 'review') renderReview();
+    if (step === 'assign') renderAssign();
+    renderReceiptResults(step);
 }
 
 function renderScan() {
@@ -1139,6 +1152,7 @@ function renderScan() {
 
 function renderReview() {
     $('onlineProblem').hidden = !receipt.readOnDevice || !receipt.onlineProblem;
+    $('tryOnlineBtn').hidden = !lastFile; // The photo itself isn't kept after closing the app
     $('onlineProblemText').textContent = receipt.onlineProblem ?
         t(receipt.onlineProblem) + (receipt.onlineDetail ? ` (${receipt.onlineDetail})` : '') : '';
     $('reviewNote').hidden = !receipt.readOnDevice;
@@ -1227,24 +1241,30 @@ function renderAssign() {
     }).join('');
 }
 
-function renderReceiptResults() {
-    const { people, unassigned } = shareOut();
-    const anyone = people.some(person => person.items.length > 0);
-    const ready = receipt.step === 'assign' && anyone;
+function renderReceiptResults(step) {
+    const { eaters, bills, roundings, unassigned, printed, totals } = billByPerson();
+    const ready = step === 'assign' && eaters.length > 0;
     $('receiptResults').hidden = !ready;
+    $('newBillBox').hidden = !ready;
     $('emptyState').hidden = ready;
-    $('emptyState').textContent = t({ scan: 'emptyScan', review: 'emptyReview', assign: 'emptyAssign' }[receipt.step]);
-    if (!ready) return;
+    $('emptyState').textContent = t({ scan: 'emptyScan', review: 'emptyReview', assign: 'emptyAssign' }[step]);
+    if (!ready) {
+        renderShare();
+        return;
+    }
 
-    const eaters = people.filter(person => person.items.length > 0);
-    const bills = eaters.map(person => calculateBill(person.amount));
-    const totals = { subtotal: 0, service: 0, tax: 0, total: 0 };
-    bills.forEach(bill => {
-        Object.keys(totals).forEach(key => { totals[key] = roundMoney(totals[key] + bill[key]); });
-    });
-    // Once every item is shared out, what people pay adds up to the printed total exactly
-    const printed = unassigned.length === 0 ? printedBill(totals) : null;
-    const roundings = spreadRounding(printed ? printed.total - totals.total : 0, bills.map(bill => bill.total));
+    const names = receipt.guests.map(guest => guest.name);
+    checkPayer(names);
+    const shares = eaters.map((person, index) => ({
+        name: person.name,
+        total: roundMoney(bills[index].total + roundings[index]),
+        lines: [
+            ...person.items.map(item => [item.parts > 1 ? `${item.name} (1/${item.parts})` : item.name, item.price]),
+            [t('service'), bills[index].service],
+            [t('tax'), bills[index].tax],
+            [t('rounding'), roundings[index]],
+        ],
+    }));
 
     $('receiptPeople').innerHTML = eaters.map((person, index) => {
         const bill = bills[index];
@@ -1252,7 +1272,7 @@ function renderReceiptResults() {
             <article class="card person">
                 <div class="person-top">
                     <h3 dir="auto">${escapeHtml(person.name)}</h3>
-                    <p class="amount">${formatMoney(roundMoney(bill.total + roundings[index]))}</p>
+                    <p class="amount">${formatMoney(shares[index].total)}</p>
                 </div>
                 <dl>
                     ${person.items.map(item => row(`<bdi>${escapeHtml(item.name)}</bdi>${item.parts > 1 ? ` <bdi>(1/${item.parts})</bdi>` : ''}`, item.price)).join('')}
@@ -1261,6 +1281,7 @@ function renderReceiptResults() {
                     ${row(t('tax'), bill.tax)}
                     ${roundings[index] ? row(t('rounding'), roundings[index]) : ''}
                 </dl>
+                <div class="person-actions has-1">${sendButton(shares[index])}</div>
             </article>
         `;
     }).join('');
@@ -1268,6 +1289,8 @@ function renderReceiptResults() {
     $('assignStatus').classList.toggle('is-warning', unassigned.length > 0);
     $('assignStatus').textContent = unassigned.length > 0 ?
         t('unassigned', unassigned.length, formatMoney(sumPrices(unassigned))) : t('allAssigned');
+    // Until every item is shared out, the amounts aren't final
+    renderShare(unassigned.length > 0 ? '' : billMessage(shares, (printed || totals).total), names);
 }
 
 // ---- What the buttons do ----
@@ -1277,13 +1300,6 @@ function goToStep(step) {
     receipt.error = '';
     renderReceipt();
     $('receiptForm').scrollIntoView({ block: 'start' });
-}
-
-function startOver() {
-    if (!confirm(t('confirmStartOver'))) return;
-    readingJob++;
-    receipt = emptyReceipt();
-    goToStep('scan');
 }
 
 function addReceiptRow() {
@@ -1354,10 +1370,8 @@ function setUpReceipt() {
         goToStep('review');
     });
     $('tryOnlineBtn').addEventListener('click', () => {
-        receipt.step = 'scan';
-        renderReceipt();
-        $('receiptForm').scrollIntoView({ block: 'start' });
         readPhoto(lastFile);
+        $('receiptForm').scrollIntoView({ block: 'start' });
     });
     $('cancelScanBtn').addEventListener('click', () => {
         readingJob++;
@@ -1397,8 +1411,6 @@ function setUpReceipt() {
         $('reviewItems').lastElementChild.querySelector('.name-input').focus();
     });
     $('chooseWhoBtn').addEventListener('click', finishReview);
-    ['startOverReviewBtn', 'startOverBtn'].forEach(id => $(id).addEventListener('click', startOver));
-
     $('addGuestBtn').addEventListener('click', addGuest);
     $('guestName').addEventListener('keydown', event => { if (event.key === 'Enter') addGuest(); });
     $('editItemsBtn').addEventListener('click', () => goToStep('review'));

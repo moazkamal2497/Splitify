@@ -17,6 +17,8 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 - **Receipt:** photograph a receipt, check the items, then tap who had what. People can share an item.
 - **Service and tax:** change either percentage or switch it off. The defaults are 12% service and 14% tax.
 - **Clear breakdown:** see the subtotal, service, tax and total per person and for the whole bill.
+- **Send the bill:** send everyone's shares, or one person's, on WhatsApp or another app. Choose who paid, and the messages say where to send the money, with that person's InstaPay details.
+- **Saved bills:** every bill stays on your device until you delete it. Open an old one to check it, change it or send it again. If the app closes halfway, you carry on from the same place.
 - **Light and dark:** switch with the sun and moon buttons. Your choice is remembered, and until you pick one the design follows your device setting.
 - **Arabic and English:** switch with one button. Arabic runs right to left, and your choice is remembered.
 - **Installable:** add it to your phone's home screen. After the first visit, it opens without an internet connection.
@@ -46,7 +48,7 @@ HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages. Receipts ar
 
 ## Good to know
 
-Names and amounts stay in the open page and are not saved. Refreshing clears them. Receipt photos are sent to Cloudflare to be read, and Splitify doesn't keep them.
+Names, amounts and InstaPay details are saved only in your browser, on your device. They stay there until you delete them, clear the browser's data or remove the app. Safari may also clear them after a week without using Splitify, unless it's on your home screen. Receipt photos are sent to Cloudflare to be read, and Splitify doesn't keep them.
 
 Receipt reading makes mistakes, especially with faded or badly lit photos, so check the items before splitting the bill. Splitify warns you when they don't match the total on the receipt.
 

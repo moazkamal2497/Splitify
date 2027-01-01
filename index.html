@@ -162,6 +162,7 @@
         .line { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; }
         .line + .line::before,
         .error + .line::before,
+        .payer:not([hidden]) ~ .line::before,
         .items .line::before {
             content: '';
             position: absolute;
@@ -297,7 +298,22 @@
         .person dl .strong { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); font-weight: 600; }
         .person-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
         .person-actions .button-row + .button-row { border-inline-start: 1px solid var(--line); }
+        .person-actions.has-3 { grid-template-columns: 1fr 1fr 1fr; }
+        .person-actions.has-1 { grid-template-columns: 1fr; }
         .person-actions .button-edit { color: var(--blue); }
+        a.button-row, a.button-main { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+        .payer { padding: 14px 16px; }
+        .payer p { margin-bottom: 10px; }
+        .share-buttons { padding: 0 16px 16px; }
+        .button-row.is-blue { color: var(--blue); }
+
+        .bill-open { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 0; background: none; border: 0; text-align: start; }
+        .bill-name { min-width: 0; overflow-wrap: anywhere; }
+        .bill-name bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .bill-name small { display: block; color: var(--muted); font-size: 0.8125rem; }
+        .bill-open .amount { font-weight: 600; }
+        #showAllBillsBtn { border-top: 1px solid var(--line); }
+        [dir="rtl"] #instapayField { text-align: left; }
         .person.is-editing { outline: 2px solid var(--blue); outline-offset: -2px; }
         .group h2:focus { outline: none; }
 
@@ -521,9 +537,6 @@
                         <h2 data-i18n="billSummary">Bill summary</h2>
                         <dl class="card bill" id="summary"></dl>
                     </section>
-                    <div class="card">
-                        <button class="button-row" type="button" id="resetBtn" data-i18n="resetAll">Reset all</button>
-                    </div>
                 </div>
                 <section class="card" id="equalResults" aria-label="Result" data-i18n-label="result" hidden></section>
                 <div class="column" id="receiptResults" hidden>
@@ -538,15 +551,52 @@
                             <p class="status" id="assignStatus" role="status"></p>
                         </div>
                     </section>
-                    <div class="card">
-                        <button class="button-row" type="button" id="startOverBtn" data-i18n="startOver">New receipt</button>
-                    </div>
                 </div>
+                <section class="group" id="shareBox" hidden>
+                    <h2 data-i18n="shareTitle">Send the bill</h2>
+                    <div class="card">
+                        <div class="payer" id="payerPick">
+                            <p id="payerTitle" data-i18n="payerTitle">Who paid the bill?</p>
+                            <div class="chips" id="payerChips" role="group" aria-labelledby="payerTitle"></div>
+                        </div>
+                        <div class="line" id="payerLine">
+                            <label class="line-label" for="payerField" data-i18n="payerTitle">Who paid the bill?</label>
+                            <input class="field" type="text" id="payerField" dir="auto" maxlength="60" autocomplete="off" placeholder="Enter a name" data-i18n-placeholder="namePlaceholder">
+                        </div>
+                        <div class="line" id="instapayLine">
+                            <label class="line-label" for="instapayField" data-i18n="instapay">InstaPay</label>
+                            <input class="field" type="text" id="instapayField" dir="ltr" maxlength="120" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Number, address or link" data-i18n-placeholder="instapayPlaceholder" aria-describedby="instapayNote">
+                        </div>
+                        <div class="share-buttons" id="shareButtons">
+                            <a class="button-main" id="whatsAppBtn" target="_blank" rel="noopener" data-i18n="sendWhatsApp">Send on WhatsApp</a>
+                            <button class="button-outline" type="button" id="shareOtherBtn">Copy the text</button>
+                        </div>
+                        <p class="status" id="shareBlocked" data-i18n="shareBlocked" hidden>Choose who had every item first, then send the bill.</p>
+                    </div>
+                    <p class="note" id="instapayNote" data-i18n="instapayNote">Added to the messages, so everyone knows where to send the money. It's remembered on this device only.</p>
+                </section>
+                <div id="newBillBox" hidden>
+                    <div class="card">
+                        <button class="button-row is-blue" type="button" id="newBillBtn" data-i18n="newBill">New bill</button>
+                    </div>
+                    <p class="note" id="savedNote" data-i18n="savedNote">This bill is saved on its own.</p>
+                </div>
+                <section class="group" id="billsBox" hidden>
+                    <h2 data-i18n="billsTitle">Saved bills</h2>
+                    <div class="card" id="billsCard">
+                        <ul id="billsList"></ul>
+                        <button class="button-row is-blue" type="button" id="showAllBillsBtn" hidden></button>
+                    </div>
+                    <p class="error loose-error" id="billsProblem" role="alert" data-i18n="billsProblem" hidden>The last changes couldn't be saved.</p>
+                    <p class="note" id="billsNote" data-i18n="billsNote">They stay on this device until you delete them.</p>
+                </section>
             </div>
         </main>
     </div>
 
     <script src="receipt.js"></script>
+    <script src="share.js"></script>
+    <script src="bills.js"></script>
     <script>
         const $ = id => document.getElementById(id);
 
@@ -606,8 +656,6 @@
                 item: number => `Item ${number}`,
                 remove: 'Remove',
                 removeItem: number => `Remove item ${number}`,
-                resetAll: 'Reset all',
-                confirmReset: 'Do you want to delete all data?',
                 eachPays: 'Each person pays',
                 splitBetween: count => `Split between ${count} ${count === 1 ? 'person' : 'people'}`,
                 payExtra: (count, amount) => `${count} of them ${count === 1 ? 'pays' : 'pay'} ${amount} to match the total.`,
@@ -661,8 +709,6 @@
                 item: number => `الصنف ${number}`,
                 remove: 'حذف',
                 removeItem: number => `حذف الصنف ${number}`,
-                resetAll: 'مسح الكل',
-                confirmReset: 'هل تريد مسح كل البيانات؟',
                 eachPays: 'نصيب كل شخص',
                 splitBetween: count => `مقسمة على ${arabicPeople(count)}`,
                 payExtra: (count, amount) => `المطلوب من ${arabicPeople(count)} ${amount}${count === 1 ? '' : ' لكل واحد'} ليكتمل الإجمالي.`,
@@ -676,8 +722,8 @@
             },
         };
 
-        Object.assign(TEXT.en, RECEIPT_TEXT.en);
-        Object.assign(TEXT.ar, RECEIPT_TEXT.ar);
+        Object.assign(TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, BILLS_TEXT.en);
+        Object.assign(TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, BILLS_TEXT.ar);
 
         function t(key, ...values) {
             const text = TEXT[lang][key];
@@ -705,6 +751,7 @@
             renderCurrentItems();
             render();
         }
+
         let people = [];
         let currentItems = [];
         let equalBill = null; // Last bill calculated in Equally mode
@@ -729,7 +776,8 @@
 
         // Read a percentage, or 0 when its switch is off
         function getPercent(name) {
-            return $(name + 'Toggle').checked ? (parseFloat($(name + 'Percent').value) || 0) : 0;
+            const fees = feesInUse || readFees();
+            return fees[name + 'Toggle'] ? (parseFloat(fees[name + 'Percent']) || 0) : 0;
         }
 
         // Tax is applied after service
@@ -824,6 +872,7 @@
 
             const person = { name, items: currentItems, amount: sumItems(currentItems) };
             if (editing !== null) {
+                renamePayer(people[editing].name, name);
                 people[editing] = person;
                 stopEditing();
                 return;
@@ -869,10 +918,19 @@
 
         function renderPeople() {
             const totals = { subtotal: 0, service: 0, tax: 0, total: 0 };
+            const shares = [];
+            const names = people.map(person => person.name);
+            checkPayer(names);
 
             $('peopleList').innerHTML = people.map((person, index) => {
                 const bill = calculateBill(person.amount);
                 Object.keys(totals).forEach(key => { totals[key] = roundMoney(totals[key] + bill[key]); });
+                const share = {
+                    name: person.name,
+                    total: bill.total,
+                    lines: [...person.items.map((price, i) => [t('item', i + 1), price]), [t('service'), bill.service], [t('tax'), bill.tax]],
+                };
+                shares.push(share);
 
                 return `
                     <article class="card person ${index === editing ? 'is-editing' : ''}">
@@ -887,7 +945,8 @@
                             ${row(t('tax'), bill.tax)}
                         </dl>
                         ${editing === null ? `
-                            <div class="person-actions">
+                            <div class="person-actions has-3">
+                                ${sendButton(share)}
                                 <button class="button-row button-edit" type="button" onclick="editPerson(${index})">${t('edit')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
                                 <button class="button-row" type="button" onclick="removePerson(${index})">${t('remove')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
                             </div>
@@ -897,6 +956,7 @@
             }).join('');
 
             $('summary').innerHTML = billRows(totals);
+            renderShare(billMessage(shares, totals.total), names);
         }
 
         // Equally
@@ -911,6 +971,11 @@
             setError('totalBillAmount', 'billError', validBill ? '' : 'billError');
             if (!validBill || !validPeople) return;
 
+            // Another amount is another bill, so keep the one before it
+            if (equalBill && equalBill.totalBill !== totalBill) {
+                saveNow();
+                billIds.equal = null;
+            }
             equalBill = { totalBill, numPeople };
             render();
             $('equalResults').scrollIntoView({ block: 'nearest' });
@@ -924,16 +989,18 @@
             const totalPiastres = Math.round(bill.total * 100);
             const perPerson = Math.floor(totalPiastres / numPeople) / 100;
             const payExtra = totalPiastres % numPeople;
+            const extraNote = payExtra ? t('payExtra', payExtra, formatMoney(perPerson + 0.01)) : '';
 
             $('equalResults').innerHTML = `
                 <div class="share">
                     <p>${t('eachPays')}</p>
                     <p class="amount">${formatMoney(perPerson)}</p>
                     <p>${t('splitBetween', numPeople)}</p>
-                    ${payExtra ? `<p class="note">${t('payExtra', payExtra, formatMoney(perPerson + 0.01))}</p>` : ''}
+                    ${extraNote ? `<p class="note">${extraNote}</p>` : ''}
                 </div>
                 <dl class="bill">${billRows(bill)}</dl>
             `;
+            renderShare(equalMessage(perPerson, [t('splitBetween', numPeople), extraNote].filter(Boolean), bill.total));
         }
 
         // Update everything on screen
@@ -945,6 +1012,7 @@
 
             $('receiptForm').hidden = !receiptMode;
             $('receiptResults').hidden = true;
+            $('newBillBox').hidden = !hasResults;
             $('individualForm').hidden = equalMode || receiptMode;
             $('equalForm').hidden = !equalMode;
             $('personTitle').dataset.i18n = editing === null ? 'addPersonTitle' : 'editPersonTitle';
@@ -960,35 +1028,25 @@
                 $(name + 'Toggle').closest('.fee').classList.toggle('is-off', !$(name + 'Toggle').checked);
             });
 
+            renderBills();
+            saveSoon();
             if (receiptMode) renderReceipt();
-            if (!hasResults) return;
-            if (equalMode) renderEqual();
+            else if (!hasResults) renderShare();
+            else if (equalMode) renderEqual();
             else renderPeople();
         }
-
-        function resetAll() {
-            if (!confirm(t('confirmReset'))) return;
-            people = [];
-            editing = null;
-            draft = null;
-            $('servicePercent').value = '12';
-            $('taxPercent').value = '14';
-            fillForm({ name: '', items: [], price: '' });
-            render();
-        }
-
         $('addItemBtn').addEventListener('click', addItem);
         $('addPersonBtn').addEventListener('click', savePerson);
         $('cancelEditBtn').addEventListener('click', stopEditing);
         $('calculateEqualBtn').addEventListener('click', calculateEqual);
-        $('resetBtn').addEventListener('click', resetAll);
-
         [['itemPrice', addItem], ['totalBillAmount', calculateEqual], ['numPeople', calculateEqual]].forEach(([id, action]) => {
             $(id).addEventListener('keydown', e => { if (e.key === 'Enter') action(); });
         });
 
         setUpReceipt();
-        ['modeIndividual', 'modeEqual', 'modeReceipt', 'serviceToggle', 'taxToggle'].forEach(id => $(id).addEventListener('change', render));
+        setUpShare();
+        setUpBills();
+        ['serviceToggle', 'taxToggle'].forEach(id => $(id).addEventListener('change', render));
         ['servicePercent', 'taxPercent'].forEach(id => $(id).addEventListener('input', render));
 
         document.querySelectorAll('[data-set-theme]').forEach(button => {
