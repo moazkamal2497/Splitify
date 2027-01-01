@@ -134,7 +134,7 @@ const emptyReceipt = () => ({
     items: [],
     total: null, // Total printed on the receipt, if it was read
     printed: {}, // The other amounts printed on it: subtotal, service, tax, discount, delivery, tip
-    guests: [], // { id, name }
+    guests: [], // { id, name, paid }. `paid` is how much they have paid back, if they have
 });
 
 let receipt = emptyReceipt();
@@ -609,7 +609,8 @@ const MENU_WORDS = `مياه معدنيه صغيره كبيره متوسطه ص�
 بطاطس بطاطا باذنجان محشي ورق عنب زيتون خيار طماطم بصل صوص كاتشب مايونيز اضافه اضافي زياده بدون عادي سبايسي عائلي قهوه تركي
 شاي نعناع لبن سحلب نسكافيه لاتيه كابتشينو عصير برتقال مانجو فراوله جوافه ليمون رمان بطيخ كولا بيبسي سبرايت فانتا كيك تشيز بلو
 بيري شوكولاته نوتيلا وافل كنافه بسبوسه قطايف باللبن مهلبيه زبادي يوناني ساده بالفواكه توست بالرده بسكويت ويفر محشو بكريمه خدمه
-توصيل وجبه ساندوتش رغيف طبق اطفال جهينه دانون انواع`.split(/\s+/);
+توصيل وجبه ساندوتش رغيف طبق اطفال جهينه دانون انواع مشوية محمرة مقلية مسلوقة مشكلة محشوة محشية بلدية عادية عائلية اضافية
+تركية يونانية رومية دجاجة مشاوي ساندوتشات مانجا`.split(/\s+/);
 
 const plainArabic = word => word.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ـ/g, '');
 const knownWords = new Set(MENU_WORDS.map(plainArabic));
@@ -1138,7 +1139,7 @@ function divideMoney(amount, parts, offset = 0) {
 }
 
 function shareOut() {
-    const people = receipt.guests.map(guest => ({ ...guest, items: [], amount: 0 }));
+    const people = receipt.guests.map(guest => ({ ...guest, who: guest, items: [], amount: 0 }));
     const unassigned = [];
     receipt.items.forEach((item, index) => {
         const sharers = people.filter(person => item.guests.has(person.id));
@@ -1239,6 +1240,7 @@ function renderReceipt() {
     if (step === 'scan') renderScan();
     if (step === 'review') renderReview();
     if (step === 'assign') renderAssign();
+    renderGroups();
     renderReceiptResults(step);
 }
 
@@ -1357,6 +1359,7 @@ function renderReceiptResults(step) {
             ...person.items.map(item => [item.parts > 1 ? `${item.name} (1/${item.parts})` : item.name, item.price]),
             ...billParts(bills[index]),
         ],
+        who: person.who,
     }));
 
     $('receiptPeople').innerHTML = eaters.map((person, index) => {
@@ -1381,7 +1384,8 @@ function renderReceiptResults(step) {
     $('assignStatus').textContent = unassigned.length > 0 ?
         t('unassigned', unassigned.length, formatMoney(sumPrices(unassigned))) : t('allAssigned');
     // Until every item is shared out, the amounts aren't final
-    renderShare(unassigned.length > 0 ? '' : billMessage(shares, totals.total), names);
+    if (unassigned.length > 0) renderShare('', names);
+    else renderShare(billMessage(shares, totals.total), names, shares);
 }
 
 // ---- What the buttons do ----

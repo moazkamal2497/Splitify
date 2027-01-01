@@ -1,4 +1,4 @@
-// Sending the bill to friends, and telling them who paid it.
+// Sending the bill to friends, telling them who paid it, and keeping track of who has paid them back.
 // Loaded before the script in index.html, and uses its helpers ($, t, formatMoney and so on).
 
 const SHARE_TEXT = {
@@ -19,6 +19,13 @@ const SHARE_TEXT = {
         messageShare: name => `${name}'s share`,
         messagePayTo: 'Send the money to',
         messagePaid: '(paid)',
+        messageLeft: amount => `(${amount} left)`,
+        paidTitle: 'Who has paid back?',
+        paidTip: 'Tap everyone who has paid their share.',
+        paidPart: (paid, left) => `Paid ${paid}, ${left} left`,
+        paidExtra: (paid, extra) => `Paid ${paid}, ${extra} too much`,
+        paidLeft: (count, amount) => `${amount} still owed by ${count} ${count === 1 ? 'person' : 'people'}.`,
+        paidAll: 'Everyone has paid back.',
     },
     ar: {
         shareTitle: 'إرسال الحساب',
@@ -37,6 +44,13 @@ const SHARE_TEXT = {
         messageShare: name => `نصيب ${name}`,
         messagePayTo: 'التحويل إلى',
         messagePaid: '(مدفوع)',
+        messageLeft: amount => `(باقي ${amount})`,
+        paidTitle: 'مين حوّل ومين لسه؟',
+        paidTip: 'دوس على كل واحد حوّل نصيبه.',
+        paidPart: (paid, left) => `حوّل ${paid}، وباقي ${left}`,
+        paidExtra: (paid, extra) => `حوّل ${paid}، وليه ${extra}`,
+        paidLeft: (count, amount) => `باقي ${amount} من ${arabicPeople(count)}.`,
+        paidAll: 'الكل حوّل.',
     },
 };
 
@@ -80,6 +94,64 @@ function renamePayer(from, to) {
     setAccount(payer.account);
 }
 
+// ---- Who has paid them back ----
+
+// A share is { name, total, who }. `who` is that person in the bill, and `who.paid` is how much they have paid back:
+// an amount, because their share can still change after that
+
+let paidShares = []; // As listed on screen
+
+const CHECK_ICON = '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.5 4.5 8.5-10"/></svg>';
+
+// Two people can have the same name. Then the first of them is the one who paid
+const shareOfPayer = (shares, payer) => shares.find(share => share.name === payer.name);
+
+const sharesToPayBack = (shares, payer) =>
+    shares.filter(share => share !== shareOfPayer(shares, payer) && (share.total > 0 || share.who.paid));
+
+// What is left of someone's share. Less than 0 when they paid too much. Rounding can leave a few piastres, so those don't count
+function leftToPay({ total, who }) {
+    const left = roundMoney(total - (who.paid || 0));
+    return Math.abs(left) < 0.05 ? 0 : left;
+}
+
+const isPaidBack = share => !!share.who.paid && leftToPay(share) <= 0;
+
+const sumLeft = shares => roundMoney(shares.reduce((sum, share) => sum + Math.max(0, leftToPay(share)), 0));
+
+function renderPaidBack(shares) {
+    const payer = payers[shownMode];
+    paidShares = payer.name.trim() ? sharesToPayBack(shares, payer) : [];
+    $('paidBox').hidden = paidShares.length === 0;
+    $('paidList').innerHTML = paidShares.map((share, index) => {
+        const { name, total, who } = share;
+        const left = leftToPay(share);
+        const note = !who.paid || left === 0 ? '' :
+            t(left > 0 ? 'paidPart' : 'paidExtra', formatMoney(who.paid), formatMoney(Math.abs(left)));
+        return `
+            <li class="line">
+                <button class="bill-open" type="button" role="checkbox" aria-checked="${isPaidBack(share) ? 'true' : who.paid ? 'mixed' : 'false'}" data-paid-back="${index}">
+                    <span class="check" aria-hidden="true">${CHECK_ICON}</span>
+                    <span class="bill-name"><bdi>${escapeHtml(name)}</bdi>${note ? `<small>${note}</small>` : ''}</span>
+                    <span class="amount">${formatMoney(total)}</span>
+                </button>
+            </li>
+        `;
+    }).join('');
+
+    const owing = paidShares.filter(share => !isPaidBack(share));
+    $('paidStatus').textContent = owing.length === 0 ? t('paidAll') : t('paidLeft', owing.length, formatMoney(sumLeft(owing)));
+}
+
+// Marks someone as having paid exactly their share, or takes that mark away
+function togglePaidBack(index) {
+    const share = paidShares[index];
+    if (isPaidBack(share) && leftToPay(share) === 0) delete share.who.paid;
+    else share.who.paid = share.total;
+    render();
+    $('paidList').children[index]?.querySelector('button').focus({ preventScroll: true });
+}
+
 // ---- Messages ----
 
 let shareMessage = ''; // The whole bill, as the buttons send it
@@ -102,22 +174,32 @@ function payLines() {
     ];
 }
 
+// Someone's share, and whether they have paid it back
+function shareAmount(share) {
+    const { name } = payers[shownMode];
+    const note = !name || !share.who.paid ? '' :
+        isPaidBack(share) ? ` ${t('messagePaid')}` : ` ${t('messageLeft', formatMoney(leftToPay(share)))}`;
+    return formatMoney(share.total) + note;
+}
+
 // `lines` are [label, amount] pairs. Service, tax and rounding of 0 are left out
-function personMessage({ name, total, lines }) {
+function personMessage(share) {
+    const { name, lines } = share;
     return [
-        messageLine(t('messageShare', name), formatMoney(total)),
+        messageLine(t('messageShare', name), shareAmount(share)),
         '',
         ...lines.filter(([, amount]) => amount !== 0).map(([label, amount]) => messageLine(label, formatMoney(amount))),
-        ...(name === payers[shownMode].name ? [] : payLines()),
+        ...(name === payers[shownMode].name || isPaidBack(share) ? [] : payLines()),
     ].join('\n');
 }
 
-function billMessage(people, total) {
-    const paid = people.findIndex(person => person.name === payers[shownMode].name);
+function billMessage(shares, total) {
+    const paid = shareOfPayer(shares, payers[shownMode]);
     return [
         t('messageTitle'),
         '',
-        ...people.map((person, index) => messageLine(person.name, formatMoney(person.total) + (index === paid ? ` ${t('messagePaid')}` : ''))),
+        ...shares.map(share => messageLine(share.name,
+            share === paid ? `${formatMoney(share.total)} ${t('messagePaid')}` : shareAmount(share))),
         '',
         messageLine(t('grandTotal'), formatMoney(total)),
         ...payLines(),
@@ -144,7 +226,8 @@ function sendButton(person) {
 
 // Pass the message to show the box, or '' when the bill isn't ready to send. Without either, the box is hidden.
 // `names` are the people to choose who paid from. Without them, the name is typed
-function renderShare(message, names) {
+function renderShare(message, names, shares = []) {
+    renderPaidBack(shares);
     $('shareBox').hidden = message === undefined;
     if (message === undefined) return;
 
@@ -198,4 +281,8 @@ function setUpShare() {
         render();
     });
     $('shareOtherBtn').addEventListener('click', shareAnotherWay);
+    $('paidList').addEventListener('click', event => {
+        const button = event.target.closest('[data-paid-back]');
+        if (button) togglePaidBack(Number(button.dataset.paidBack));
+    });
 }

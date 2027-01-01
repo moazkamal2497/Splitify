@@ -6,13 +6,14 @@ const BACKUP_TEXT = {
         backupTitle: 'Backup',
         saveBackup: 'Save a backup',
         restoreBackup: 'Restore a backup',
-        backupNote: 'A backup is a file with all your bills and InstaPay details. Keep it off this device, such as in iCloud or Google Drive, in case you lose the device or change it.',
+        backupNote: 'A backup is a file with all your bills, groups and InstaPay details. Keep it off this device, such as in iCloud or Google Drive, in case you lose the device or change it.',
         backupNoteEmpty: 'Have a backup from another device? Restore it here.',
         backupLast: (date, newer) => `Last backup: ${date}.${newer ? ` Newer bills not in it: ${newer}.` : ''}`,
         backupShared: 'Check that the file reached the place you chose.',
         backupDownloaded: 'The file is in your downloads. Move it somewhere off this device.',
         restored: count => `${count} ${count === 1 ? 'bill' : 'bills'} restored.`,
-        restoredNothing: 'You already have every bill in this backup.',
+        restoredGroups: count => `Groups restored: ${count}.`,
+        restoredNothing: 'You already have everything in this backup.',
         restoreDamaged: count => `Damaged bills that couldn't be restored: ${count}.`,
         restoreWrongFile: 'This file isn\'t a Splitify backup.',
         restoreNoRoom: 'The browser has no room for these bills, so nothing was restored.',
@@ -21,13 +22,14 @@ const BACKUP_TEXT = {
         backupTitle: 'النسخة الاحتياطية',
         saveBackup: 'حفظ نسخة',
         restoreBackup: 'استرجاع نسخة',
-        backupNote: 'النسخة الاحتياطية ملف فيه كل فواتيرك وبيانات InstaPay. احفظه بره الجهاز ده، زي iCloud أو Google Drive، عشان لو ضاع أو غيّرته.',
+        backupNote: 'النسخة الاحتياطية ملف فيه كل فواتيرك ومجموعاتك وبيانات InstaPay. احفظه بره الجهاز ده، زي iCloud أو Google Drive، عشان لو ضاع أو غيّرته.',
         backupNoteEmpty: 'عندك نسخة احتياطية من جهاز تاني؟ رجّعها من هنا.',
         backupLast: (date, newer) => `آخر نسخة احتياطية: ${date}.${newer ? ` فواتير جديدة لسه مش فيها: ${newer}.` : ''}`,
         backupShared: 'اتأكد إن الملف وصل للمكان اللي اخترته.',
         backupDownloaded: 'الملف نزل في التنزيلات. انقله لمكان بره الجهاز ده.',
         restored: count => `رجعت ${arabicBills(count)}.`,
-        restoredNothing: 'كل فواتير النسخة دي موجودة عندك بالفعل.',
+        restoredGroups: count => `مجموعات رجعت: ${count}.`,
+        restoredNothing: 'كل اللي في النسخة دي موجود عندك بالفعل.',
         restoreDamaged: count => `فواتير تالفة في الملف وما رجعتش: ${count}.`,
         restoreWrongFile: 'الملف ده مش نسخة احتياطية من Splitify.',
         restoreNoRoom: 'مفيش مساحة في المتصفح للفواتير دي، فما رجعش منها حاجة.',
@@ -54,7 +56,7 @@ async function saveBackup() {
     const { list } = billsWithOpen(loadBills() || []); // Also has the open bills when there's no room to save them
     const now = new Date();
     const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
-    const content = JSON.stringify({ app: 'Splitify', savedAt: now.getTime(), bills: list, accounts: [...accounts] });
+    const content = JSON.stringify({ app: 'Splitify', savedAt: now.getTime(), bills: list, accounts: [...accounts], groups: loadGroups() });
     // A plain text file, because phones share those everywhere
     const file = new File([content], `splitify-backup-${day}.txt`, { type: 'text/plain' });
 
@@ -94,7 +96,7 @@ function lastBackup() {
 
 // ---- Restoring ----
 
-// Adds only the bills that are missing. The ones already here stay as they are, because they may be newer
+// Adds only the bills and groups that are missing. The ones already here stay as they are, because they may be newer
 async function restoreBackup(file) {
     let backup = null;
     try {
@@ -120,13 +122,15 @@ async function restoreBackup(file) {
     }
 
     restoreAccounts(backup.accounts);
+    const newGroups = restoreGroups(backup.groups);
     if (backup.savedAt > lastBackup() && backup.savedAt <= Date.now()) rememberBackup(backup.savedAt);
     if (missing.length > 0) protectBills();
 
     const damaged = found.filter(bill => !bill).length;
     const texts = [];
     if (missing.length > 0) texts.push(['restored', missing.length]);
-    else if (damaged === 0) texts.push(['restoredNothing']);
+    if (newGroups > 0) texts.push(['restoredGroups', newGroups]);
+    if (texts.length === 0 && damaged === 0) texts.push(['restoredNothing']);
     if (damaged > 0) texts.push(['restoreDamaged', damaged]);
     tellBackup(texts, damaged > 0);
     scrollTo(0, 0);
@@ -140,6 +144,22 @@ function restoreAccounts(saved) {
     storeAccounts();
 }
 
+// Returns how many were added
+function restoreGroups(saved) {
+    const groups = loadGroups();
+    const count = groups.length;
+    cleanList(saved).forEach(group => {
+        const name = cleanText(group.name, 60).trim();
+        const names = [];
+        (Array.isArray(group.people) ? group.people : []).map(each => cleanText(each, 60).trim()).forEach(each => {
+            if (each && !names.some(other => sameName(other, each))) names.push(each);
+        });
+        const isKnown = groups.some(each => sameName(each.name, name));
+        if (name && !isKnown && names.length >= SMALLEST_GROUP) groups.push({ name, people: names });
+    });
+    return groups.length > count && storeGroups(groups) ? groups.length - count : 0;
+}
+
 // ---- Checking a file before using it: it may be damaged, or made by someone else ----
 
 const cleanText = (value, longest) => (typeof value === 'string' ? value.slice(0, longest) : '');
@@ -147,6 +167,7 @@ const cleanAmount = value => (Number.isFinite(value) && value >= 0 ? roundMoney(
 const cleanPercent = value => String(Math.min(100, Math.max(0, parseFloat(value) || 0)));
 const cleanTyped = value => String(cleanAmount(parseFloat(value)) || ''); // An amount in a field, or an empty field
 const cleanList = value => (Array.isArray(value) ? value.filter(each => each && typeof each === 'object') : []);
+const cleanPaid = ({ paid }) => (cleanAmount(paid) ? { paid: cleanAmount(paid) } : {}); // What someone has paid back
 
 // The bill with nothing unexpected in it, or null if it can't be used
 function cleanBill(bill) {
@@ -158,6 +179,7 @@ function cleanBill(bill) {
         id: bill.id,
         mode: bill.mode,
         total: cleanAmount(bill.total) ?? 0,
+        left: cleanAmount(bill.left),
         fees: {
             servicePercent: cleanPercent(fees?.servicePercent),
             taxPercent: cleanPercent(fees?.taxPercent),
@@ -176,7 +198,7 @@ function cleanBill(bill) {
 function cleanOrder({ people: saved }) {
     const people = cleanList(saved).map(person => {
         const items = (Array.isArray(person.items) ? person.items : []).map(cleanAmount).filter(price => price > 0);
-        return { name: cleanText(person.name, 200), items, amount: sumItems(items) };
+        return { name: cleanText(person.name, 200), items, amount: sumItems(items), ...cleanPaid(person) };
     }).filter(person => person.name.trim() && person.items.length > 0);
     return people.length > 0 ? { people } : null;
 }
@@ -184,7 +206,10 @@ function cleanOrder({ people: saved }) {
 function cleanEqual({ equalBill: saved }) {
     const totalBill = cleanAmount(saved?.totalBill);
     const numPeople = saved?.numPeople;
-    return totalBill > 0 && Number.isSafeInteger(numPeople) && numPeople > 0 ? { equalBill: { totalBill, numPeople } } : null;
+    if (!(totalBill > 0 && Number.isSafeInteger(numPeople) && numPeople > 0)) return null;
+    const people = cleanList(saved.people).map(person => ({ name: cleanText(person.name, 200), ...cleanPaid(person) }));
+    const isComplete = people.length === numPeople && people.every(person => person.name.trim());
+    return { equalBill: { totalBill, numPeople, people: isComplete ? people : [] } };
 }
 
 function cleanReceipt({ receipt: saved }) {
@@ -194,7 +219,7 @@ function cleanReceipt({ receipt: saved }) {
         if (!Number.isSafeInteger(id) || id <= 0 || ids.has(id) || !cleanText(name, 200).trim()) return false;
         ids.add(id);
         return true;
-    }).map(({ id, name }) => ({ id, name: cleanText(name, 200) }));
+    }).map(guest => ({ id: guest.id, name: cleanText(guest.name, 200), ...cleanPaid(guest) }));
 
     const items = cleanList(saved.items).map(item => {
         const price = cleanAmount(item.price);

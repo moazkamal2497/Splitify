@@ -11,6 +11,8 @@ const BILLS_TEXT = {
         billsNoteBrowser: 'They stay on this device until you delete them. Open Splitify from your home screen: in the browser, they may be deleted after a week without using it.',
         billsProblem: 'The last changes couldn\'t be saved. The browser has no room left, or it blocks saving.',
         receiptBill: 'Receipt',
+        billLeft: amount => `${amount} still owed`,
+        billPaidBack: 'Everyone has paid back',
         openBill: 'Open',
         openFailed: 'This bill couldn\'t be opened.',
         confirmDeleteBill: 'Delete this bill? You can\'t undo this.',
@@ -26,6 +28,8 @@ const BILLS_TEXT = {
         billsNoteBrowser: 'بتفضل على جهازك لحد ما تمسحها بنفسك. افتح Splitify من الأيقونة على الشاشة الرئيسية، لأن المتصفح ممكن يمسحها لو ما استخدمتوش أسبوع.',
         billsProblem: 'آخر تعديلات لم تُحفظ. مفيش مساحة في المتصفح، أو الحفظ مقفول.',
         receiptBill: 'فاتورة',
+        billLeft: amount => `باقي ${amount}`,
+        billPaidBack: 'الكل حوّل',
         openBill: 'فتح',
         openFailed: 'الفاتورة دي لم تفتح.',
         confirmDeleteBill: 'تمسح الفاتورة دي؟ مش هتقدر ترجعها.',
@@ -89,9 +93,27 @@ function billTotal(mode) {
     return receiptTotal();
 }
 
+// Everyone's share, as in share.js. None while some of a receipt's items have nobody
+function billShares(mode) {
+    if (mode === 'equal') return equalShares(calculateBill(equalBill.totalBill).total);
+    if (mode === 'order') {
+        const { bills } = splitBill(people.map(person => person.amount));
+        return people.map((person, index) => ({ name: person.name, total: bills[index].total, who: person }));
+    }
+    const { eaters, bills, unassigned } = billByPerson();
+    return unassigned.length > 0 ? [] : eaters.map(({ name, who }, index) => ({ name, total: bills[index].total, who }));
+}
+
+// What the one who paid is still owed, or null while nobody has paid them back
+function billLeft(mode) {
+    const shares = payers[mode].name ? sharesToPayBack(billShares(mode), payers[mode]) : [];
+    return shares.some(share => share.who.paid) ? sumLeft(shares) : null;
+}
+
 function packBill(mode, id) {
     const content = mode === 'order' ? { people } : mode === 'equal' ? { equalBill } : { receipt: packReceipt() };
-    return { id, mode, total: withFees(mode, () => billTotal(mode)), fees: feesOf(mode), payer: payers[mode], ...content };
+    const [total, left] = withFees(mode, () => [billTotal(mode), billLeft(mode)]);
+    return { id, mode, total, left, fees: feesOf(mode), payer: payers[mode], ...content };
 }
 
 // ---- Saving ----
@@ -151,7 +173,7 @@ async function protectBills() {
 function keepPage() {
     const page = JSON.stringify({
         mode: shownMode,
-        people, currentItems, equalBill, editing, draft, billIds, payers,
+        people, currentItems, equalBill, editing, draft, billIds, payers, offeredGroup, equalNames,
         modeFees: { ...modeFees, [shownMode]: readFees() },
         typed: TYPED_FIELDS.map(id => $(id).value),
         receipt: packReceipt(),
@@ -196,7 +218,8 @@ function restorePage() {
         const nextId = firstFreeGuest(savedReceipt);
         if (!MODES[saved.mode] || ![saved.people, saved.currentItems, saved.typed].every(Array.isArray)) throw new Error('damaged');
 
-        ({ people, currentItems, equalBill, editing, draft } = saved);
+        ({ people, currentItems, equalBill, editing, draft, offeredGroup = '', equalNames = [] } = saved);
+        if (equalBill) equalBill = { people: [], ...equalBill }; // An older version didn't save any
         billIds = { ...billIds, ...saved.billIds };
         payers = { ...payers, ...saved.payers };
         modeFees = { ...modeFees, ...saved.modeFees };
@@ -229,6 +252,7 @@ function clearBill(mode) {
         fillForm({ name: '', items: [], price: '' });
     } else if (mode === 'equal') {
         equalBill = null;
+        equalNames = [];
         $('totalBillAmount').value = '';
         $('numPeople').value = '2';
     } else {
@@ -272,9 +296,10 @@ function openBill(id) {
             clearBill(mode);
             people = opened;
         } else if (mode === 'equal') {
-            const { totalBill, numPeople } = saved.equalBill;
+            const { totalBill, numPeople, people: named = [] } = saved.equalBill;
             clearBill(mode);
-            equalBill = { totalBill, numPeople };
+            equalBill = { totalBill, numPeople, people: named };
+            equalNames = named.map(person => person.name);
             $('totalBillAmount').value = totalBill;
             $('numPeople').value = numPeople;
         } else {
@@ -313,12 +338,14 @@ function deleteBill(id) {
 
 // ---- The list ----
 
+const joinNames = names => names.join(lang === 'ar' ? '، ' : ', ');
+
 // Who was there, or the first things on the receipt when nobody has been added yet
-function billTitle(bill) {
-    if (bill.mode === 'equal') return t('splitBetween', bill.equalBill.numPeople);
-    const { people: named = bill.receipt.guests } = bill;
-    const list = named.length > 0 ? named : bill.receipt.items.filter(item => item.name.trim()).slice(0, 2);
-    return list.map(each => each.name).join(lang === 'ar' ? '، ' : ', ') || t('receiptBill');
+function billTitle({ mode, people: added, equalBill: equal, receipt: scanned }) {
+    const named = (mode === 'order' ? added : mode === 'equal' ? equal.people : scanned.guests) || [];
+    if (mode === 'equal' && named.length === 0) return t('splitBetween', equal.numPeople);
+    const list = named.length > 0 ? named : scanned.items.filter(item => item.name.trim()).slice(0, 2);
+    return joinNames(list.map(each => each.name)) || t('receiptBill');
 }
 
 const billDate = id => new Date(id).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB',
@@ -337,11 +364,13 @@ function renderBills() {
     const drawn = bills.map(bill => {
         let title;
         try { title = billTitle(bill); } catch { title = t('receiptBill'); }
+        const left = bill.left > 0 ? `<small class="is-owed">${t('billLeft', formatMoney(bill.left))}</small>` :
+            bill.left === 0 ? `<small>${t('billPaidBack')}</small>` : '';
         return `
             <li class="line">
                 <button class="button-minus" type="button" data-delete-bill="${bill.id}" aria-label="${escapeAttribute(t('removeNamed', `${title}, ${billDate(bill.id)}`))}"></button>
                 <button class="bill-open" type="button" data-open-bill="${bill.id}">
-                    <span class="bill-name"><span class="sr-only">${t('openBill')} </span><bdi>${escapeHtml(title)}</bdi><small>${billDate(bill.id)}</small></span>
+                    <span class="bill-name"><span class="sr-only">${t('openBill')} </span><bdi>${escapeHtml(title)}</bdi><small>${billDate(bill.id)}</small>${left}</span>
                     <span class="amount">${formatMoney(Number(bill.total) || 0)}</span>
                 </button>
             </li>

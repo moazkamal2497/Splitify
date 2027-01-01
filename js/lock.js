@@ -70,7 +70,6 @@ let isUnlocked = false; // Only until the page closes
 let isChoosing = false; // Changing the password, or replacing a forgotten one
 let keepPageOpen = false; // While choosing where a backup goes, or which file to restore
 let lockMessage = '';
-let mainScroll = 0;
 let leftAt = 0;
 let titleTaps = [];
 
@@ -219,10 +218,7 @@ function pageStep() {
 
 function openBillsPage() {
     if (isPageOpen()) return;
-    mainScroll = scrollY;
-    $('mainPage').hidden = true;
-    $('billsPage').hidden = false;
-    history.pushState({ billsPage: true }, ''); // So going back closes it
+    showPage('billsPage');
     renderBills();
     showPageTop();
 }
@@ -240,11 +236,7 @@ function closeBillsPage() {
     lockMessage = '';
     clearPasswords();
     clearPasswordErrors();
-    $('billsPage').hidden = true;
-    $('mainPage').hidden = false;
-    render();
-    scrollTo(0, mainScroll);
-    if (history.state?.billsPage) history.back();
+    hidePage('billsPage');
 }
 
 function clearPasswords() {
@@ -293,7 +285,7 @@ function renderLock() {
 
 function setUpLock() {
     history.scrollRestoration = 'manual'; // The page puts the scroll back itself
-    if (history.state?.billsPage) history.replaceState(null, '');
+    if (history.state?.page) history.replaceState(null, '');
     window.addEventListener('popstate', closeBillsPage);
 
     $('billsPageBtn').addEventListener('click', openBillsPage);
