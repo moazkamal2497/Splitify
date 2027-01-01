@@ -4,12 +4,12 @@
 const BILLS_TEXT = {
     en: {
         newBill: 'New bill',
-        savedNote: 'This bill is saved on its own. Once you start a new one, you\'ll find it under "Saved bills" below.',
+        savedNote: 'This bill is saved on its own. You\'ll find it in "Saved bills".',
         billsTitle: 'Saved bills',
+        noBills: 'No saved bills yet.',
         billsNote: 'They stay on this device until you delete them. Removing the app or clearing its data deletes them too.',
         billsNoteBrowser: 'They stay on this device until you delete them. Open Splitify from your home screen: in the browser, they may be deleted after a week without using it.',
         billsProblem: 'The last changes couldn\'t be saved. The browser has no room left, or it blocks saving.',
-        showAllBills: count => `Show all (${count})`,
         receiptBill: 'Receipt',
         openBill: 'Open',
         openFailed: 'This bill couldn\'t be opened.',
@@ -19,12 +19,12 @@ const BILLS_TEXT = {
     },
     ar: {
         newBill: 'فاتورة جديدة',
-        savedNote: 'الفاتورة دي بتتحفظ لوحدها. أول ما تبدأ واحدة جديدة هتلاقيها هنا تحت في "فواتيري".',
+        savedNote: 'الفاتورة دي بتتحفظ لوحدها، وهتلاقيها في "فواتيري".',
         billsTitle: 'فواتيري',
+        noBills: 'مفيش فواتير محفوظة لسه.',
         billsNote: 'بتفضل على جهازك لحد ما تمسحها بنفسك. لو حذفت التطبيق أو مسحت بياناته هتتمسح معاه.',
         billsNoteBrowser: 'بتفضل على جهازك لحد ما تمسحها بنفسك. افتح Splitify من الأيقونة على الشاشة الرئيسية، لأن المتصفح ممكن يمسحها لو ما استخدمتوش أسبوع.',
         billsProblem: 'آخر تعديلات لم تُحفظ. مفيش مساحة في المتصفح، أو الحفظ مقفول.',
-        showAllBills: count => `عرض الكل (${count})`,
         receiptBill: 'فاتورة',
         openBill: 'فتح',
         openFailed: 'الفاتورة دي لم تفتح.',
@@ -39,7 +39,6 @@ const BILLS_KEY = 'splitify-bills';
 const MODES = { order: 'modeIndividual', equal: 'modeEqual', receipt: 'modeReceipt' };
 const TYPED_FIELDS = ['personName', 'itemPrice', 'totalBillAmount', 'numPeople'];
 const DEFAULT_FEES = { servicePercent: '12', taxPercent: '14', serviceToggle: true, taxToggle: true }; // What most restaurants add
-const FEW_BILLS = 5;
 
 let shownMode = 'order';
 let billIds = { order: null, equal: null, receipt: null }; // The saved bill that is open in each mode
@@ -48,7 +47,6 @@ let feesInUse = null; // Set only while working on a bill that isn't on screen
 let saveTimer = null;
 let savedPage = null; // What this tab saved last
 let saveFailed = false;
-let showAllBills = false;
 let drawnBills = '';
 
 // ---- Service and tax belong to a bill, so each mode has its own ----
@@ -151,24 +149,28 @@ function storeBills(bills) {
     }
 }
 
-// Add the open bills to the list, or update them there. Returns false if they couldn't be saved
-function keepBills() {
-    const open = Object.keys(MODES).filter(hasBill);
+// The list with the open bills added to it, or updated in it, and the ids they have there
+function billsWithOpen(bills) {
+    const list = [...bills];
     const ids = { order: null, equal: null, receipt: null }; // One emptied by hand lets go of its saved copy
+    Object.keys(MODES).filter(hasBill).forEach(mode => {
+        // The id is also when the bill was made
+        ids[mode] = billIds[mode] ?? Math.max(Date.now(), ...list.map(bill => bill.id + 1));
+        const index = list.findIndex(bill => bill.id === ids[mode]);
+        if (index >= 0) list[index] = packBill(mode, ids[mode]);
+        else list.unshift(packBill(mode, ids[mode]));
+    });
+    return { list, ids };
+}
+
+// Save the open bills in the list. Returns false if they couldn't be saved
+function keepBills() {
     const bills = loadBills();
-    const isFirst = bills !== null && bills.length === 0;
-    if (bills) {
-        open.forEach(mode => {
-            // The id is also when the bill was made
-            ids[mode] = billIds[mode] ?? Math.max(Date.now(), ...bills.map(bill => bill.id + 1));
-            const index = bills.findIndex(bill => bill.id === ids[mode]);
-            if (index >= 0) bills[index] = packBill(mode, ids[mode]);
-            else bills.unshift(packBill(mode, ids[mode]));
-        });
-    }
-    saveFailed = open.length > 0 && !(bills && storeBills(bills));
+    const { list, ids } = billsWithOpen(bills || []);
+    const isAnyOpen = Object.keys(MODES).some(hasBill);
+    saveFailed = isAnyOpen && !(bills && storeBills(list));
     if (!saveFailed) billIds = ids;
-    if (isFirst && open.length > 0 && !saveFailed) protectBills();
+    if (isAnyOpen && !saveFailed && bills.length === 0) protectBills();
     return !saveFailed;
 }
 
@@ -271,6 +273,7 @@ function clearBill(mode) {
 }
 
 function showFromTop() {
+    closeBillsPage();
     render();
     document.querySelector('.modes').scrollIntoView({ block: 'start' });
     $(MODES[shownMode]).focus({ preventScroll: true });
@@ -286,7 +289,7 @@ function startNewBill() {
 const modeOfBill = id => Object.keys(MODES).find(mode => billIds[mode] === id);
 
 function openBill(id) {
-    // Still open in another mode, maybe with something half typed: go there
+    // Still open in one of the modes, maybe with something half typed: go there
     if (modeOfBill(id)) {
         $(MODES[modeOfBill(id)]).checked = true;
         changeMode();
@@ -332,9 +335,12 @@ function deleteBill(id) {
     const bills = loadBills();
     if (!bills || !confirm(t('confirmDeleteBill'))) return;
     storeBills(bills.filter(bill => bill.id !== id));
-    if (modeOfBill(id)) {
-        modeFees[modeOfBill(id)] = null;
-        clearBill(modeOfBill(id));
+    const mode = modeOfBill(id);
+    if (mode) {
+        clearBill(mode);
+        modeFees[mode] = null;
+        if (mode === shownMode) showFees(DEFAULT_FEES);
+        render();
     }
     saveNow(); // Tries again, in case there was no room before
 }
@@ -352,18 +358,17 @@ function billTitle(bill) {
 const billDate = id => new Date(id).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB',
     { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
-// Every bill except the one on screen
+// The list is only put on the page while the page is open and unlocked
 function renderBills() {
-    const bills = (loadBills() || []).filter(bill => bill.id !== billIds[shownMode]);
-    const shown = showAllBills ? bills : bills.slice(0, FEW_BILLS);
-    $('billsBox').hidden = bills.length === 0 && !saveFailed;
-    $('billsCard').hidden = bills.length === 0;
     $('billsProblem').hidden = !saveFailed;
-    $('savedNote').hidden = saveFailed;
-    $('showAllBillsBtn').hidden = shown.length === bills.length;
-    $('showAllBillsBtn').textContent = t('showAllBills', bills.length);
+    renderLock();
+    const bills = isPageOpen() && pageStep() === 'bills' ? loadBills() || [] : [];
+    renderBackup(bills);
+    $('billsCard').hidden = bills.length === 0;
+    $('noBills').hidden = bills.length > 0;
+    $('billsNote').hidden = bills.length === 0;
 
-    const drawn = shown.map(bill => {
+    const drawn = bills.map(bill => {
         let title;
         try { title = billTitle(bill); } catch { title = t('receiptBill'); }
         return `
@@ -401,10 +406,6 @@ function setUpBills() {
     Object.values(MODES).forEach(id => $(id).addEventListener('change', changeMode));
     $('newBillBtn').addEventListener('click', startNewBill);
     $('startOverReviewBtn').addEventListener('click', startNewBill);
-    $('showAllBillsBtn').addEventListener('click', () => {
-        showAllBills = true;
-        renderBills();
-    });
     $('billsList').addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button) return;

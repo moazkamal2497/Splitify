@@ -61,6 +61,10 @@ function setAccount(account) {
     payer.account = account;
     if (account.trim()) accounts.set(accountKey(payer.name), account.trim());
     else accounts.delete(accountKey(payer.name));
+    storeAccounts();
+}
+
+function storeAccounts() {
     try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([...accounts])); } catch { /* Not remembered, but still used */ }
 }
 

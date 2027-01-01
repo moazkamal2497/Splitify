@@ -300,6 +300,7 @@
         .person-actions .button-row + .button-row { border-inline-start: 1px solid var(--line); }
         .person-actions.has-3 { grid-template-columns: 1fr 1fr 1fr; }
         .person-actions.has-1 { grid-template-columns: 1fr; }
+        .person-actions .button-row[hidden] + .button-row { border-inline-start: 0; }
         .person-actions .button-edit { color: var(--blue); }
         a.button-row, a.button-main { display: flex; align-items: center; justify-content: center; text-decoration: none; }
         .payer { padding: 14px 16px; }
@@ -312,10 +313,18 @@
         .bill-name bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
         .bill-name small { display: block; color: var(--muted); font-size: 0.8125rem; }
         .bill-open .amount { font-weight: 600; }
-        #showAllBillsBtn { border-top: 1px solid var(--line); }
+        .line + .button-row { border-top: 1px solid var(--line); }
+        .backup .person-actions { border-top: 0; }
+        .backup .status { border-top: 1px solid var(--line); color: var(--ink); }
+        .backup .status.is-warning { color: var(--red); }
         [dir="rtl"] #instapayField { text-align: left; }
         .person.is-editing { outline: 2px solid var(--blue); outline-offset: -2px; }
-        .group h2:focus { outline: none; }
+        .group h2:focus, .header h1:focus { outline: none; }
+        #appTitle { user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+        .bills-page { max-width: 600px; }
+        .notice { margin-bottom: 16px; color: var(--ink); }
+        .intro { padding: 0 16px 12px; }
+        .button-row svg { width: 18px; height: 18px; margin-inline-end: 8px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
         .bill .row { position: relative; min-height: 48px; padding: 0 16px; align-items: center; }
         .bill .row + .row::before { content: ''; position: absolute; top: 0; inset-inline: 16px 0; height: 1px; background: var(--line); }
@@ -339,10 +348,10 @@
     </style>
 </head>
 <body>
-    <div class="page">
+    <div class="page" id="mainPage">
         <header class="header">
             <div class="header-top">
-                <h1>Splitify</h1>
+                <h1 id="appTitle">Splitify</h1>
                 <div class="controls">
                     <button class="language" type="button" id="languageBtn"></button>
                     <div class="themes" role="group" aria-label="Theme" data-i18n-label="theme">
@@ -581,14 +590,88 @@
                     </div>
                     <p class="note" id="savedNote" data-i18n="savedNote">This bill is saved on its own.</p>
                 </div>
-                <section class="group" id="billsBox" hidden>
-                    <h2 data-i18n="billsTitle">Saved bills</h2>
-                    <div class="card" id="billsCard">
-                        <ul id="billsList"></ul>
-                        <button class="button-row is-blue" type="button" id="showAllBillsBtn" hidden></button>
+                <p class="error loose-error" id="billsProblem" role="alert" data-i18n="billsProblem" hidden>The last changes couldn't be saved.</p>
+                <div class="card" id="billsPageCard">
+                    <button class="button-row is-blue" type="button" id="billsPageBtn">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span data-i18n="billsTitle">Saved bills</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Saved bills, behind a password -->
+    <div class="page bills-page" id="billsPage" hidden>
+        <header class="header header-top">
+            <h1 id="billsPageTitle" tabindex="-1">Saved bills</h1>
+            <button class="link-button" type="button" id="closeBillsBtn" data-i18n="closePage">Close</button>
+        </header>
+
+        <main>
+            <form class="group" id="passwordForm" hidden>
+                <p class="note intro" data-i18n="passwordIntro">Choose a password for this page.</p>
+                <input type="text" value="Splitify" autocomplete="username" hidden>
+                <div class="card">
+                    <div class="line">
+                        <label class="line-label" for="newPassword" data-i18n="newPassword">New password</label>
+                        <input class="field" type="password" id="newPassword" autocomplete="new-password" aria-describedby="passwordError">
                     </div>
-                    <p class="error loose-error" id="billsProblem" role="alert" data-i18n="billsProblem" hidden>The last changes couldn't be saved.</p>
+                    <div class="line">
+                        <label class="line-label" for="repeatPassword" data-i18n="repeatPassword">Type it again</label>
+                        <input class="field" type="password" id="repeatPassword" autocomplete="new-password" aria-describedby="passwordError">
+                    </div>
+                    <p class="error" id="passwordError" role="alert" hidden></p>
+                </div>
+                <button class="button-main" type="submit" data-i18n="savePassword">Save the password</button>
+                <button class="button-cancel" type="button" id="cancelPasswordBtn" data-i18n="cancel" hidden>Cancel</button>
+            </form>
+
+            <form class="group" id="unlockForm" hidden>
+                <input type="text" value="Splitify" autocomplete="username" hidden>
+                <div class="card">
+                    <div class="line">
+                        <label class="line-label" for="unlockField" data-i18n="password">Password</label>
+                        <input class="field" type="password" id="unlockField" autocomplete="current-password" aria-describedby="unlockError">
+                    </div>
+                    <p class="error" id="unlockError" role="alert" hidden></p>
+                </div>
+                <button class="button-main" type="submit" id="unlockBtn" data-i18n="unlock">Open</button>
+                <button class="link-button is-wide" type="button" id="forgotBtn">Forgot the password?</button>
+                <p class="note" id="forgotNote" hidden></p>
+            </form>
+
+            <div class="column" id="billsContent" hidden>
+                <section class="group">
+                    <p class="card status notice" id="lockMessage" role="status" hidden></p>
+                    <div class="card" id="billsCard"><ul id="billsList"></ul></div>
+                    <p class="card empty" id="noBills" data-i18n="noBills">No saved bills yet.</p>
                     <p class="note" id="billsNote" data-i18n="billsNote">They stay on this device until you delete them.</p>
+                </section>
+                <section class="group">
+                    <h2 data-i18n="backupTitle">Backup</h2>
+                    <div class="card backup">
+                        <div class="person-actions" id="backupActions">
+                            <button class="button-row button-edit" type="button" id="saveBackupBtn" data-i18n="saveBackup">Save a backup</button>
+                            <button class="button-row button-edit" type="button" id="restoreBackupBtn" data-i18n="restoreBackup">Restore a backup</button>
+                        </div>
+                        <input type="file" id="backupInput" accept=".txt,.json,text/plain,application/json" hidden>
+                        <p class="status" id="backupStatus" role="status" hidden></p>
+                    </div>
+                    <p class="note" id="backupNote"></p>
+                </section>
+                <section class="group" id="lockSettings">
+                    <h2 data-i18n="password">Password</h2>
+                    <div class="card">
+                        <div class="line">
+                            <span class="fee-name" data-i18n="hideButton">Hide the "Saved bills" button</span>
+                            <label class="switch">
+                                <input type="checkbox" role="switch" id="hideButtonToggle" aria-label="Hide the &quot;Saved bills&quot; button" data-i18n-label="hideButton">
+                                <span></span>
+                            </label>
+                        </div>
+                        <button class="button-row is-blue" type="button" id="changePasswordBtn" data-i18n="changePassword">Change the password</button>
+                    </div>
+                    <p class="note" id="lockNote"></p>
                 </section>
             </div>
         </main>
@@ -597,6 +680,8 @@
     <script src="receipt.js"></script>
     <script src="share.js"></script>
     <script src="bills.js"></script>
+    <script src="backup.js"></script>
+    <script src="lock.js"></script>
     <script>
         const $ = id => document.getElementById(id);
 
@@ -722,8 +807,8 @@
             },
         };
 
-        Object.assign(TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, BILLS_TEXT.en);
-        Object.assign(TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, BILLS_TEXT.ar);
+        Object.assign(TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, BILLS_TEXT.en, BACKUP_TEXT.en, LOCK_TEXT.en);
+        Object.assign(TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, BILLS_TEXT.ar, BACKUP_TEXT.ar, LOCK_TEXT.ar);
 
         function t(key, ...values) {
             const text = TEXT[lang][key];
@@ -1046,6 +1131,8 @@
         setUpReceipt();
         setUpShare();
         setUpBills();
+        setUpBackup();
+        setUpLock();
         ['serviceToggle', 'taxToggle'].forEach(id => $(id).addEventListener('change', render));
         ['servicePercent', 'taxPercent'].forEach(id => $(id).addEventListener('input', render));
 

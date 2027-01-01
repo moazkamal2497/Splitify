@@ -19,6 +19,8 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 - **Clear breakdown:** see the subtotal, service, tax and total per person and for the whole bill.
 - **Send the bill:** send everyone's shares, or one person's, on WhatsApp or another app. Choose who paid, and the messages say where to send the money, with that person's InstaPay details.
 - **Saved bills:** every bill stays on your device until you delete it. Open an old one to check it, change it or send it again. If the app closes halfway, you carry on from the same place.
+- **Password:** everyone chooses their own password for the saved bills on their device. You can also hide the button, and then open the page by tapping the Splitify title five times.
+- **Backup:** save every bill to a file and keep it somewhere safe. Restoring it, on the same phone or a new one, adds the missing bills and leaves the others as they are.
 - **Light and dark:** switch with the sun and moon buttons. Your choice is remembered, and until you pick one the design follows your device setting.
 - **Arabic and English:** switch with one button. Arabic runs right to left, and your choice is remembered.
 - **Installable:** add it to your phone's home screen. After the first visit, it opens without an internet connection.
@@ -48,7 +50,11 @@ HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages. Receipts ar
 
 ## Good to know
 
-Names, amounts and InstaPay details are saved only in your browser, on your device. They stay there until you delete them, clear the browser's data or remove the app. Safari may also clear them after a week without using Splitify, unless it's on your home screen. Receipt photos are sent to Cloudflare to be read, and Splitify doesn't keep them.
+Names, amounts and InstaPay details are saved only in your browser, on your device. They stay there until you delete them, clear the browser's data or remove the app. Safari may also clear them after a week without using Splitify, unless it's on your home screen. A backup file holds the same names and details, so share it only with yourself.
+
+The password keeps the saved bills from someone else holding your device. It doesn't encrypt them, so it isn't protection against an expert with time and the right tools. If you forget it, you can choose a new one after three days, and the bills stay.
+
+Receipt photos are sent to Cloudflare to be read, and Splitify doesn't keep them.
 
 Receipt reading makes mistakes, especially with faded or badly lit photos, so check the items before splitting the bill. Splitify warns you when they don't match the total on the receipt.
 
