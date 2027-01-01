@@ -125,6 +125,8 @@
         .layout > *, .column > * { min-width: 0; }
 
         .group h2 { padding: 0 16px 8px; color: var(--muted); font-size: 1rem; font-weight: 600; }
+        .group-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-inline-end: 12px; }
+        .group-head .link-button { flex: none; margin: -12px 0 -4px; font-size: 0.9375rem; }
         .card { background: var(--surface); border-radius: 22px; overflow: hidden; }
 
         .sr-only {
@@ -163,6 +165,7 @@
         .line { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; }
         .line + .line::before,
         .error + .line::before,
+        .name-picks + .line::before,
         .payer:not([hidden]) ~ .line::before,
         .items .line::before {
             content: '';
@@ -260,8 +263,9 @@
         .assign-top .amount { font-weight: 600; }
         .chips { display: flex; flex-wrap: wrap; gap: 8px; }
         .chip { min-height: 40px; max-width: 100%; padding: 6px 16px; background: var(--track); border: 0; border-radius: 999px; font-size: 0.9375rem; font-weight: 500; overflow-wrap: anywhere; }
-        .chip[aria-pressed="true"] { background: var(--blue-fill); color: #ffffff; }
+        .chip[aria-pressed="true"] { background: var(--blue-fill); box-shadow: none; color: #ffffff; }
         .chip-all { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+        .name-picks { display: grid; gap: 8px; padding: 0 16px 12px; }
         .assign-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: -8px; min-height: 44px; color: var(--muted); font-size: 0.9375rem; }
 
         .price-input { width: 96px; height: 36px; margin-inline-end: 6px; padding: 0 10px; background: var(--page); border: 0; border-radius: 10px; text-align: end; }
@@ -311,12 +315,24 @@
 
         .bill-open { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 0; background: none; border: 0; text-align: start; }
         .bill-name { min-width: 0; overflow-wrap: anywhere; }
-        .bill-name bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .bill-name bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: left; }
+        [dir="rtl"] .bill-name bdi { text-align: right; } /* Names in the other language start at the same side */
         .bill-name small { display: block; color: var(--muted); font-size: 0.8125rem; }
+        .bill-name .is-owed { color: var(--red); }
         .bill-open .amount { font-weight: 600; }
+        .group-row { padding-block: 8px; }
+        .group-row .link-button { flex: none; margin-inline-start: auto; }
+
+        /* Who has paid back */
+        .check { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+        .check svg { width: 18px; height: 18px; fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+        .check + .bill-name { margin-inline-end: auto; }
+        [aria-checked="true"] .check { background: var(--green); box-shadow: none; }
+        [aria-checked="true"] .check svg { visibility: visible; }
+        [aria-checked="true"] .amount { color: var(--muted); }
         .line + .button-row { border-top: 1px solid var(--line); }
         .backup .person-actions { border-top: 0; }
-        .backup .status { border-top: 1px solid var(--line); color: var(--ink); }
+        .backup .status, .paid .status { border-top: 1px solid var(--line); color: var(--ink); }
         .backup .status.is-warning { color: var(--red); }
         [dir="rtl"] #instapayField { text-align: left; }
         .person.is-editing { outline: 2px solid var(--blue); outline-offset: -2px; }
@@ -325,7 +341,7 @@
         .bills-page { max-width: 600px; }
         .notice { margin-bottom: 16px; color: var(--ink); }
         .intro { padding: 0 16px 12px; }
-        .button-row svg { width: 18px; height: 18px; margin-inline-end: 8px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .button-row svg, .chip svg { width: 18px; height: 18px; margin-inline-end: 8px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
         .bill .row { position: relative; min-height: 48px; padding: 0 16px; align-items: center; }
         .bill .row + .row::before { content: ''; position: absolute; top: 0; inset-inline: 16px 0; height: 1px; background: var(--line); }
@@ -394,13 +410,17 @@
 
                 <!-- By order: add a person -->
                 <section class="group" id="individualForm">
-                    <h2 id="personTitle" tabindex="-1" data-i18n="addPersonTitle">Add a person</h2>
+                    <div class="group-head">
+                        <h2 id="personTitle" tabindex="-1" data-i18n="addPersonTitle">Add a person</h2>
+                        <button class="link-button" type="button" data-open-groups data-i18n="groupsTitle">Groups</button>
+                    </div>
                     <div class="card">
                         <div class="line">
                             <label class="line-label" for="personName" data-i18n="name">Name</label>
                             <input class="field" type="text" id="personName" placeholder="Enter a name" data-i18n-placeholder="namePlaceholder" autocomplete="off" aria-describedby="nameError">
                         </div>
                         <p class="error" id="nameError" role="alert" hidden></p>
+                        <div class="name-picks" id="orderGroups" hidden></div>
                         <div class="line">
                             <label class="line-label" for="itemPrice" data-i18n="itemPrice">Item price</label>
                             <input class="field" type="number" id="itemPrice" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero" aria-describedby="itemError">
@@ -421,7 +441,10 @@
 
                 <!-- Equally: total bill -->
                 <section class="group" id="equalForm" hidden>
-                    <h2 data-i18n="totalBill">Total bill</h2>
+                    <div class="group-head">
+                        <h2 data-i18n="totalBill">Total bill</h2>
+                        <button class="link-button" type="button" data-open-groups data-i18n="groupsTitle">Groups</button>
+                    </div>
                     <div class="card">
                         <div class="line">
                             <label class="line-label" for="totalBillAmount" data-i18n="beforeFees">Items only</label>
@@ -433,6 +456,8 @@
                             <input class="field" type="number" id="numPeople" inputmode="numeric" value="2" min="1" step="1" aria-describedby="peopleError">
                         </div>
                         <p class="error" id="peopleError" role="alert" hidden></p>
+                        <div class="name-picks" id="equalGroups" hidden></div>
+                        <ul class="guests" id="equalNames" hidden></ul>
                     </div>
                     <button class="button-main" type="button" id="calculateEqualBtn" data-i18n="calculate">Calculate</button>
                 </section>
@@ -488,7 +513,10 @@
 
                     <div class="column" id="assignStep" hidden>
                         <section class="group">
-                            <h2 data-i18n="guestsTitle">Who was there?</h2>
+                            <div class="group-head">
+                                <h2 data-i18n="guestsTitle">Who was there?</h2>
+                                <button class="link-button" type="button" id="saveGuestsBtn" data-open-groups data-i18n="groupsTitle">Groups</button>
+                            </div>
                             <div class="card">
                                 <div class="line">
                                     <label class="line-label" for="guestName" data-i18n="guestName">Name</label>
@@ -496,6 +524,7 @@
                                     <button class="button-add" type="button" id="addGuestBtn" data-i18n="addGuest">Add</button>
                                 </div>
                                 <p class="error" id="guestError" role="alert" hidden></p>
+                                <div class="name-picks" id="receiptGroups" hidden></div>
                                 <ul class="guests" id="guestList" hidden></ul>
                             </div>
                         </section>
@@ -565,7 +594,10 @@
                 <p class="card empty" id="emptyState"></p>
                 <div class="column" id="individualResults" hidden>
                     <section class="group">
-                        <h2 data-i18n="people">People</h2>
+                        <div class="group-head">
+                            <h2 data-i18n="people">People</h2>
+                            <button class="link-button" type="button" id="savePeopleBtn" data-open-groups data-i18n="saveAsGroup" hidden>Save as a group</button>
+                        </div>
                         <div class="people" id="peopleList"></div>
                     </section>
                     <section class="group">
@@ -609,6 +641,14 @@
                         <p class="status" id="shareBlocked" data-i18n="shareBlocked" hidden>Choose who had every item first, then send the bill.</p>
                     </div>
                     <p class="note" id="instapayNote" data-i18n="instapayNote">Added to the messages, so everyone knows where to send the money. It's remembered on this device only.</p>
+                </section>
+                <section class="group" id="paidBox" hidden>
+                    <h2 data-i18n="paidTitle">Who has paid back?</h2>
+                    <div class="card paid">
+                        <ul id="paidList"></ul>
+                        <p class="status" id="paidStatus" role="status"></p>
+                    </div>
+                    <p class="note" data-i18n="paidTip">Tap everyone who has paid their share.</p>
                 </section>
                 <div id="newBillBox" hidden>
                     <div class="card">
@@ -703,9 +743,45 @@
         </main>
     </div>
 
+    <!-- Groups of friends -->
+    <div class="page bills-page" id="groupsPage" hidden>
+        <header class="header header-top">
+            <h1 id="groupsPageTitle" tabindex="-1" data-i18n="groupsTitle">Groups</h1>
+            <button class="link-button" type="button" id="closeGroupsBtn" data-i18n="closePage">Close</button>
+        </header>
+
+        <main class="column">
+            <form class="group" id="groupForm">
+                <h2 id="groupFormTitle" tabindex="-1" data-i18n="newGroup">New group</h2>
+                <div class="card">
+                    <div class="line">
+                        <label class="line-label" for="groupName" data-i18n="groupName">Group name</label>
+                        <input class="field" type="text" id="groupName" maxlength="60" autocomplete="off" placeholder="Such as Friends" data-i18n-placeholder="groupNamePlaceholder" aria-describedby="groupNameError">
+                    </div>
+                    <p class="error" id="groupNameError" role="alert" hidden></p>
+                    <div class="line">
+                        <label class="line-label" for="memberName" data-i18n="name">Name</label>
+                        <input class="field" type="text" id="memberName" maxlength="60" autocomplete="off" placeholder="Enter a name" data-i18n-placeholder="namePlaceholder" aria-describedby="memberError">
+                        <button class="button-add" type="button" id="addMemberBtn" data-i18n="addGuest">Add</button>
+                    </div>
+                    <p class="error" id="memberError" role="alert" hidden></p>
+                    <ul class="guests" id="memberList" hidden></ul>
+                </div>
+                <button class="button-main" type="submit" data-i18n="saveGroup">Save the group</button>
+                <button class="button-cancel" type="button" id="cancelGroupBtn" data-i18n="cancel" hidden>Cancel</button>
+                <p class="note" data-i18n="groupsNote">Your groups show next to the names in every bill, so you don't type them again.</p>
+            </form>
+            <section class="group" id="savedGroups" hidden>
+                <h2 data-i18n="savedGroups">Your groups</h2>
+                <div class="card"><ul id="groupsList"></ul></div>
+            </section>
+        </main>
+    </div>
+
     <script src="js/fees.js"></script>
     <script src="js/receipt.js"></script>
     <script src="js/share.js"></script>
+    <script src="js/groups.js"></script>
     <script src="js/bills.js"></script>
     <script src="js/backup.js"></script>
     <script src="js/lock.js"></script>
@@ -820,8 +896,8 @@
             },
         };
 
-        Object.assign(TEXT.en, FEES_TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, BILLS_TEXT.en, BACKUP_TEXT.en, LOCK_TEXT.en);
-        Object.assign(TEXT.ar, FEES_TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, BILLS_TEXT.ar, BACKUP_TEXT.ar, LOCK_TEXT.ar);
+        Object.assign(TEXT.en, FEES_TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, GROUPS_TEXT.en, BILLS_TEXT.en, BACKUP_TEXT.en, LOCK_TEXT.en);
+        Object.assign(TEXT.ar, FEES_TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, GROUPS_TEXT.ar, BILLS_TEXT.ar, BACKUP_TEXT.ar, LOCK_TEXT.ar);
 
         function t(key, ...values) {
             const text = TEXT[lang][key];
@@ -852,9 +928,26 @@
 
         let people = [];
         let currentItems = [];
-        let equalBill = null; // Last bill calculated in Equally mode
+        let equalBill = null; // Last bill calculated in Equally mode: { totalBill, numPeople, people }. `people` is empty without names
         let editing = null; // Index of the person being edited
         let draft = null; // What was in the form before editing started
+        let mainScroll = 0;
+
+        // Another page takes the place of this one, and going back closes it
+        function showPage(id) {
+            mainScroll = scrollY;
+            $('mainPage').hidden = true;
+            $(id).hidden = false;
+            history.pushState({ page: id }, '');
+        }
+
+        function hidePage(id) {
+            $(id).hidden = true;
+            $('mainPage').hidden = false;
+            render();
+            scrollTo(0, mainScroll);
+            if (history.state?.page === id) history.back();
+        }
 
         // Round to 2 decimals so the displayed amounts always add up
         function roundMoney(amount) {
@@ -953,7 +1046,7 @@
             const person = { name, items: currentItems, amount: sumItems(currentItems) };
             if (editing !== null) {
                 renamePayer(people[editing].name, name);
-                people[editing] = person;
+                people[editing] = { ...people[editing], ...person }; // Keeps what they have paid back
                 stopEditing();
                 return;
             }
@@ -1004,6 +1097,7 @@
                 name: person.name,
                 total: bills[index].total,
                 lines: [...person.items.map((price, i) => [t('item', i + 1), price]), ...billParts(bills[index])],
+                who: person,
             }));
 
             $('peopleList').innerHTML = people.map((person, index) => {
@@ -1031,7 +1125,7 @@
             }).join('');
 
             $('summary').innerHTML = billRows(totals);
-            renderShare(billMessage(shares, totals.total), names);
+            renderShare(billMessage(shares, totals.total), names, shares);
         }
 
         // Equally
@@ -1040,20 +1134,28 @@
             const totalBill = roundMoney(parseFloat($('totalBillAmount').value));
             const numPeople = parseInt($('numPeople').value, 10);
             const validBill = totalBill > 0;
-            const validPeople = numPeople >= 1;
+            const validPeople = numPeople >= Math.max(1, equalNames.length);
 
-            setError('numPeople', 'peopleError', validPeople ? '' : 'peopleError');
+            setError('numPeople', 'peopleError', validPeople ? '' : numPeople >= 1 ? 'tooManyNames' : 'peopleError');
             setError('totalBillAmount', 'billError', validBill ? '' : 'billError');
             if (!validBill || !validPeople) return;
 
             // Another amount is another bill, so keep the one before it
-            if (equalBill && equalBill.totalBill !== totalBill) {
+            const isSameBill = equalBill?.totalBill === totalBill;
+            if (equalBill && !isSameBill) {
                 saveNow();
                 billIds.equal = null;
             }
-            equalBill = { totalBill, numPeople };
+            equalBill = { totalBill, numPeople, people: nameEqualPeople(numPeople, isSameBill ? equalBill.people : []) };
             render();
             $('equalResults').scrollIntoView({ block: 'nearest' });
+        }
+
+        // With names, everyone has a share of their own, as in share.js
+        function equalShares(total) {
+            const { people: named } = equalBill;
+            if (named.length === 0) return [];
+            return divideMoney(total, named.length).map((amount, index) => ({ name: named[index].name, total: amount, who: named[index] }));
         }
 
         function renderEqual() {
@@ -1075,7 +1177,15 @@
                 </div>
                 <dl class="bill">${billRows(bill)}</dl>
             `;
-            renderShare(equalMessage(perPerson, [t('splitBetween', numPeople), extraNote].filter(Boolean), bill.total));
+
+            const shares = equalShares(bill.total);
+            if (shares.length === 0) {
+                renderShare(equalMessage(perPerson, [t('splitBetween', numPeople), extraNote].filter(Boolean), bill.total));
+                return;
+            }
+            const names = shares.map(share => share.name);
+            checkPayer(names);
+            renderShare(billMessage(shares, bill.total), names, shares);
         }
 
         // Update everything on screen
@@ -1100,6 +1210,7 @@
             $('emptyState').textContent = t(equalMode ? 'emptyEqual' : 'emptyOrder');
 
             renderFees();
+            renderGroups();
             renderBills();
             saveSoon();
             if (receiptMode) renderReceipt();
@@ -1120,6 +1231,7 @@
         setUpFees();
         setUpReceipt();
         setUpShare();
+        setUpGroups();
         setUpBills();
         setUpBackup();
         setUpLock();

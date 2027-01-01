@@ -2,8 +2,8 @@
 // Each version keeps all of its files together, so old and new ones never mix. Browsers check this file whenever
 // Splitify opens, so change the number below with every update: the new version is then fetched in the background.
 
-const CACHE = 'splitify-v5';
-const SCRIPTS = ['fees', 'receipt', 'share', 'bills', 'backup', 'lock'].map(name => `js/${name}.js`);
+const CACHE = 'splitify-v6';
+const SCRIPTS = ['fees', 'receipt', 'share', 'groups', 'bills', 'backup', 'lock'].map(name => `js/${name}.js`);
 const FILES = ['./', ...SCRIPTS, 'manifest.webmanifest', 'icon.png', 'icon-512.png'];
 
 const root = new URL('./', self.location).href;

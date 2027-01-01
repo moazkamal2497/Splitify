@@ -13,15 +13,17 @@ A bill splitter for the phone. Enter what each person ordered, or split the tota
 ## Features
 
 - **By order:** add each person's items and get their share. You can edit anyone after adding them.
-- **Equally:** enter the bill and the number of people.
+- **Equally:** enter the bill and the number of people, or choose a group.
 - **Receipt:** photograph a receipt, or choose a screenshot of a delivery order. Check the items, then tap who had what. People can share an item.
+- **Groups:** save the friends you go out with, and use their names in any bill without typing them again.
 - **Service and tax:** change either percentage or switch it off. The defaults are 12% service and 14% tax.
 - **Delivery, discount and tip:** each one is shared by what everyone ordered. If they are on the receipt, they are filled in for you.
 - **Clear breakdown:** see the subtotal, everything added to it or taken off, and the total, per person and for the whole bill.
 - **Send the bill:** send everyone's shares, or one person's, on WhatsApp or another app. Choose who paid, and the messages say where to send the money, with that person's InstaPay details.
-- **Saved bills:** every bill stays on your device until you delete it. Open an old one to check it, change it or send it again. If the app closes halfway, you carry on from the same place.
+- **Who has paid back:** tap everyone who has paid their share, and see how much is left. If a share changes after someone has paid, you see the difference.
+- **Saved bills:** every bill stays on your device until you delete it, with what is still owed on it. Open an old one to check it, change it or send it again. If the app closes halfway, you carry on from the same place.
 - **Password:** everyone chooses their own password for the saved bills on their device. You can also hide the button, and then open the page by tapping the Splitify title five times.
-- **Backup:** save every bill to a file and keep it somewhere safe. Restoring it, on the same phone or a new one, adds the missing bills and leaves the others as they are.
+- **Backup:** save every bill and group to a file and keep it somewhere safe. Restoring it, on the same phone or a new one, adds the missing ones and leaves the others as they are.
 - **Light and dark:** switch with the sun and moon buttons. Your choice is remembered, and until you pick one the design follows your device setting.
 - **Arabic and English:** switch with one button. Arabic runs right to left, and your choice is remembered.
 - **Installable:** add it to your phone's home screen. After the first visit, it opens at once, even without an internet connection.
@@ -52,7 +54,7 @@ HTML, CSS and JavaScript with no frameworks, hosted on GitHub Pages. Receipts ar
 
 ## Good to know
 
-Names, amounts and InstaPay details are saved only in your browser, on your device. They stay there until you delete them, clear the browser's data or remove the app. Safari may also clear them after a week without using Splitify, unless it's on your home screen. A backup file holds the same names and details, so share it only with yourself.
+Names, groups, amounts and InstaPay details are saved only in your browser, on your device. They stay there until you delete them, clear the browser's data or remove the app. Safari may also clear them after a week without using Splitify, unless it's on your home screen. A backup file holds the same names and details, so share it only with yourself.
 
 The password keeps the saved bills from someone else holding your device. It doesn't encrypt them, so it isn't protection against an expert with time and the right tools. If you forget it, you can choose a new one after three days, and the bills stay.
 
