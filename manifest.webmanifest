@@ -2,7 +2,7 @@
   "id": "/Splitify/",
   "name": "Splitify",
   "short_name": "Splitify",
-  "description": "Split a bill by individual orders or equally, with service and tax included.",
+  "description": "Split a bill by individual orders or equally, with service, tax and delivery included.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Split a bill by individual orders or equally, with service and tax included.">
+    <meta name="description" content="Split a bill by individual orders or equally, with service, tax and delivery included.">
     <meta name="theme-color" content="#f2f2f7">
     <script>
         // Set the theme before the page is drawn: the saved choice, or the device setting
@@ -143,6 +143,7 @@
         /* Segmented controls: splitting mode and theme */
         .modes, .themes { padding: 3px; background: var(--track); border-radius: 999px; }
         .modes { display: grid; grid-template-columns: repeat(3, 1fr); }
+        .modes.has-2 { grid-template-columns: repeat(2, 1fr); margin-bottom: 12px; }
         .modes label { position: relative; }
         .modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
         .modes span { display: block; padding: 9px 8px; border-radius: 999px; text-align: center; font-size: 0.9375rem; font-weight: 500; }
@@ -206,7 +207,7 @@
         .button-minus::before { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: var(--red-fill); }
         .button-minus::after { content: ''; position: absolute; left: 17px; right: 17px; top: 21px; height: 2px; border-radius: 1px; background: #ffffff; }
 
-        /* Service and tax */
+        /* Service, tax and extras */
         .fee-name { flex: 1; }
         .percent { position: relative; width: 84px; }
         .percent input { width: 100%; height: 36px; padding: 0 30px 0 8px; background: var(--page); border: 0; border-radius: 10px; text-align: right; }
@@ -369,7 +370,7 @@
                     </div>
                 </div>
             </div>
-            <p data-i18n="tagline">Work out what everyone owes, with service and tax included.</p>
+            <p data-i18n="tagline">Work out what everyone owes, with service, tax and delivery included.</p>
         </header>
 
         <main class="layout">
@@ -423,7 +424,7 @@
                     <h2 data-i18n="totalBill">Total bill</h2>
                     <div class="card">
                         <div class="line">
-                            <label class="line-label" for="totalBillAmount" data-i18n="beforeFees">Before service and tax</label>
+                            <label class="line-label" for="totalBillAmount" data-i18n="beforeFees">Items only</label>
                             <input class="field" type="number" id="totalBillAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero" aria-describedby="billError">
                         </div>
                         <p class="error" id="billError" role="alert" hidden></p>
@@ -445,6 +446,7 @@
                             <input type="file" id="photoInput" accept="image/*" hidden>
                             <div id="scanButtons">
                                 <p data-i18n="photoTip">Lay the receipt flat in good light and fill the frame with it.</p>
+                                <p data-i18n="screenshotTip">Ordered delivery? Choose a screenshot of the order.</p>
                                 <button class="button-main" type="button" id="cameraBtn">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span data-i18n="takePhoto">Take a photo</span>
                                 </button>
@@ -506,9 +508,20 @@
                     </div>
                 </div>
 
-                <!-- Service and tax -->
+                <!-- Service, tax and extras -->
                 <section class="group">
-                    <h2 data-i18n="serviceAndTax">Service and tax</h2>
+                    <h2 data-i18n="serviceAndTax">Service, tax and extras</h2>
+                    <fieldset class="modes has-2">
+                        <legend class="sr-only" data-i18n="orderType">Where you ordered</legend>
+                        <label>
+                            <input type="radio" name="orderType" id="dineInOrder" checked>
+                            <span data-i18n="dineIn">At the restaurant</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="orderType" id="deliveryOrder">
+                            <span data-i18n="homeDelivery">Delivery</span>
+                        </label>
+                    </fieldset>
                     <div class="card">
                         <div class="line fee">
                             <span class="fee-name" data-i18n="service">Service</span>
@@ -530,7 +543,20 @@
                                 <span></span>
                             </label>
                         </div>
+                        <div class="line" id="deliveryLine" hidden>
+                            <label class="line-label" for="deliveryAmount" data-i18n="deliveryFee">Delivery fee</label>
+                            <input class="field" type="number" id="deliveryAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero">
+                        </div>
+                        <div class="line">
+                            <label class="line-label" for="discountAmount" data-i18n="discount">Discount</label>
+                            <input class="field" type="number" id="discountAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero">
+                        </div>
+                        <div class="line">
+                            <label class="line-label" for="tipAmount" data-i18n="tip">Tip</label>
+                            <input class="field" type="number" id="tipAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00 EGP" data-i18n-placeholder="zero">
+                        </div>
                     </div>
+                    <p class="note" id="feesNote" data-i18n="feesNote">These are shared by what each person ordered.</p>
                 </section>
             </div>
 
@@ -677,11 +703,12 @@
         </main>
     </div>
 
-    <script src="receipt.js"></script>
-    <script src="share.js"></script>
-    <script src="bills.js"></script>
-    <script src="backup.js"></script>
-    <script src="lock.js"></script>
+    <script src="js/fees.js"></script>
+    <script src="js/receipt.js"></script>
+    <script src="js/share.js"></script>
+    <script src="js/bills.js"></script>
+    <script src="js/backup.js"></script>
+    <script src="js/lock.js"></script>
     <script>
         const $ = id => document.getElementById(id);
 
@@ -701,7 +728,7 @@
         const TEXT = {
             en: {
                 title: 'Splitify - Bill Splitter',
-                tagline: 'Work out what everyone owes, with service and tax included.',
+                tagline: 'Work out what everyone owes, with service, tax and delivery included.',
                 currency: 'EGP',
                 zero: '0.00 EGP',
                 theme: 'Theme',
@@ -723,16 +750,9 @@
                 cancel: 'Cancel',
                 priceOfItem: number => `Price of item ${number}`,
                 totalBill: 'Total bill',
-                beforeFees: 'Before service and tax',
+                beforeFees: 'Items only',
                 numPeople: 'Number of people',
                 calculate: 'Calculate',
-                serviceAndTax: 'Service and tax',
-                service: 'Service',
-                tax: 'Tax',
-                servicePercent: 'Service percentage',
-                taxPercent: 'Tax percentage',
-                includeService: 'Include service',
-                includeTax: 'Include tax',
                 people: 'People',
                 billSummary: 'Bill summary',
                 subtotal: 'Subtotal',
@@ -754,7 +774,7 @@
             },
             ar: {
                 title: 'Splitify - تقسيم الفاتورة',
-                tagline: 'اعرف نصيب كل شخص، شامل الخدمة والضريبة.',
+                tagline: 'اعرف نصيب كل شخص، شامل الخدمة والضريبة والتوصيل.',
                 currency: 'ج.م',
                 zero: '0.00 ج.م',
                 theme: 'المظهر',
@@ -776,16 +796,9 @@
                 cancel: 'إلغاء',
                 priceOfItem: number => `سعر الصنف ${number}`,
                 totalBill: 'إجمالي الفاتورة',
-                beforeFees: 'قبل الخدمة والضريبة',
+                beforeFees: 'قبل أي إضافات',
                 numPeople: 'عدد الأشخاص',
                 calculate: 'احسب',
-                serviceAndTax: 'الخدمة والضريبة',
-                service: 'الخدمة',
-                tax: 'الضريبة',
-                servicePercent: 'نسبة الخدمة',
-                taxPercent: 'نسبة الضريبة',
-                includeService: 'إضافة الخدمة',
-                includeTax: 'إضافة الضريبة',
                 people: 'الأشخاص',
                 billSummary: 'ملخص الفاتورة',
                 subtotal: 'المجموع الفرعي',
@@ -807,8 +820,8 @@
             },
         };
 
-        Object.assign(TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, BILLS_TEXT.en, BACKUP_TEXT.en, LOCK_TEXT.en);
-        Object.assign(TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, BILLS_TEXT.ar, BACKUP_TEXT.ar, LOCK_TEXT.ar);
+        Object.assign(TEXT.en, FEES_TEXT.en, RECEIPT_TEXT.en, SHARE_TEXT.en, BILLS_TEXT.en, BACKUP_TEXT.en, LOCK_TEXT.en);
+        Object.assign(TEXT.ar, FEES_TEXT.ar, RECEIPT_TEXT.ar, SHARE_TEXT.ar, BILLS_TEXT.ar, BACKUP_TEXT.ar, LOCK_TEXT.ar);
 
         function t(key, ...values) {
             const text = TEXT[lang][key];
@@ -849,7 +862,9 @@
         }
 
         function formatMoney(amount) {
-            return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0' + t('currency');
+            const number = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            // Keeps the minus before the number in Arabic text too
+            return (amount < 0 ? `\u2066-${number}\u2069` : number) + '\u00a0' + t('currency');
         }
 
         // Show names as plain text, even if they contain HTML characters
@@ -859,28 +874,8 @@
             return el.innerHTML;
         }
 
-        // Read a percentage, or 0 when its switch is off
-        function getPercent(name) {
-            const fees = feesInUse || readFees();
-            return fees[name + 'Toggle'] ? (parseFloat(fees[name + 'Percent']) || 0) : 0;
-        }
-
-        // Tax is applied after service
-        function calculateBill(subtotal) {
-            const service = roundMoney(subtotal * (getPercent('service') / 100));
-            const tax = roundMoney((subtotal + service) * (getPercent('tax') / 100));
-            return { subtotal, service, tax, total: roundMoney(subtotal + service + tax) };
-        }
-
         function row(label, amount, className = '') {
             return `<div class="row ${className}"><dt>${label}</dt><dd>${formatMoney(amount)}</dd></div>`;
-        }
-
-        function billRows(bill) {
-            return row(t('subtotal'), bill.subtotal) +
-                row(`${t('service')} (${getPercent('service')}%)`, bill.service) +
-                row(`${t('tax')} (${getPercent('tax')}%)`, bill.tax) +
-                row(t('grandTotal'), bill.total, 'grand');
         }
 
         // Show a message under a field, or clear it when there is no message
@@ -1002,21 +997,17 @@
         }
 
         function renderPeople() {
-            const totals = { subtotal: 0, service: 0, tax: 0, total: 0 };
-            const shares = [];
+            const { bills, totals } = splitBill(people.map(person => person.amount));
             const names = people.map(person => person.name);
             checkPayer(names);
+            const shares = people.map((person, index) => ({
+                name: person.name,
+                total: bills[index].total,
+                lines: [...person.items.map((price, i) => [t('item', i + 1), price]), ...billParts(bills[index])],
+            }));
 
             $('peopleList').innerHTML = people.map((person, index) => {
-                const bill = calculateBill(person.amount);
-                Object.keys(totals).forEach(key => { totals[key] = roundMoney(totals[key] + bill[key]); });
-                const share = {
-                    name: person.name,
-                    total: bill.total,
-                    lines: [...person.items.map((price, i) => [t('item', i + 1), price]), [t('service'), bill.service], [t('tax'), bill.tax]],
-                };
-                shares.push(share);
-
+                const bill = bills[index];
                 return `
                     <article class="card person ${index === editing ? 'is-editing' : ''}">
                         <div class="person-top">
@@ -1026,12 +1017,11 @@
                         <dl>
                             ${person.items.map((price, i) => row(t('item', i + 1), price)).join('')}
                             ${person.items.length > 1 ? row(t('subtotal'), bill.subtotal, 'strong') : ''}
-                            ${row(t('service'), bill.service)}
-                            ${row(t('tax'), bill.tax)}
+                            ${partRows(bill)}
                         </dl>
                         ${editing === null ? `
                             <div class="person-actions has-3">
-                                ${sendButton(share)}
+                                ${sendButton(shares[index])}
                                 <button class="button-row button-edit" type="button" onclick="editPerson(${index})">${t('edit')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
                                 <button class="button-row" type="button" onclick="removePerson(${index})">${t('remove')}<span class="sr-only"> ${escapeHtml(person.name)}</span></button>
                             </div>
@@ -1109,10 +1099,7 @@
             $('emptyState').hidden = hasResults;
             $('emptyState').textContent = t(equalMode ? 'emptyEqual' : 'emptyOrder');
 
-            ['service', 'tax'].forEach(name => {
-                $(name + 'Toggle').closest('.fee').classList.toggle('is-off', !$(name + 'Toggle').checked);
-            });
-
+            renderFees();
             renderBills();
             saveSoon();
             if (receiptMode) renderReceipt();
@@ -1120,21 +1107,22 @@
             else if (equalMode) renderEqual();
             else renderPeople();
         }
+
         $('addItemBtn').addEventListener('click', addItem);
         $('addPersonBtn').addEventListener('click', savePerson);
         $('cancelEditBtn').addEventListener('click', stopEditing);
         $('calculateEqualBtn').addEventListener('click', calculateEqual);
+
         [['itemPrice', addItem], ['totalBillAmount', calculateEqual], ['numPeople', calculateEqual]].forEach(([id, action]) => {
             $(id).addEventListener('keydown', e => { if (e.key === 'Enter') action(); });
         });
 
+        setUpFees();
         setUpReceipt();
         setUpShare();
         setUpBills();
         setUpBackup();
         setUpLock();
-        ['serviceToggle', 'taxToggle'].forEach(id => $(id).addEventListener('change', render));
-        ['servicePercent', 'taxPercent'].forEach(id => $(id).addEventListener('input', render));
 
         document.querySelectorAll('[data-set-theme]').forEach(button => {
             button.addEventListener('click', () => chooseTheme(button.dataset.setTheme));
@@ -1149,8 +1137,13 @@
         applyTheme();
         translatePage();
 
-        // Save the app on the device so it opens without an internet connection
+        // Save the app on the device, so it opens at once, even without an internet connection
         if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+            // After an update, the new version is ready a few seconds after the old one opens. Show it then, unless
+            // someone is already using the page. On a first visit, the page is new anyway
+            let inUse = !navigator.serviceWorker.controller;
+            ['pointerdown', 'keydown'].forEach(type => addEventListener(type, () => { inUse = true; }, { once: true }));
+            navigator.serviceWorker.addEventListener('controllerchange', () => { if (!inUse) location.reload(); });
             navigator.serviceWorker.register('sw.js').catch(() => {});
         }
     </script>

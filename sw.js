@@ -1,20 +1,27 @@
-// Lets Splitify open without an internet connection.
-// Online, it always asks for the newest files first, so updates arrive on their own.
+// Opens Splitify at once, even without an internet connection.
+// Each version keeps all of its files together, so old and new ones never mix. Browsers check this file whenever
+// Splitify opens, so change the number below with every update: the new version is then fetched in the background.
 
-const CACHE = 'splitify-v4';
-const FILES = ['./', 'receipt.js', 'share.js', 'bills.js', 'backup.js', 'lock.js', 'manifest.webmanifest', 'icon.png', 'icon-512.png'];
-const WAIT_MS = 3000; // On a slow connection, use the saved copy after this long
+const CACHE = 'splitify-v5';
+const SCRIPTS = ['fees', 'receipt', 'share', 'bills', 'backup', 'lock'].map(name => `js/${name}.js`);
+const FILES = ['./', ...SCRIPTS, 'manifest.webmanifest', 'icon.png', 'icon-512.png'];
 
 const root = new URL('./', self.location).href;
 const savedUrls = FILES.map(file => new URL(file, root).href);
 
 self.addEventListener('install', event => {
-    event.waitUntil(
-        caches.open(CACHE)
-            .then(cache => cache.addAll(FILES.map(file => new Request(file, { cache: 'reload' }))))
-            .then(() => self.skipWaiting())
-    );
+    event.waitUntil(saveFiles().then(() => self.skipWaiting()));
 });
+
+async function saveFiles() {
+    const cache = await caches.open(CACHE);
+    await Promise.all(savedUrls.map(async url => {
+        // A new address for every version, so nothing on the way can answer with an old copy
+        const response = await fetch(`${url}?${CACHE}`, { cache: 'reload' });
+        if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+        await cache.put(url, response);
+    }));
+}
 
 self.addEventListener('activate', event => {
     event.waitUntil(
@@ -32,26 +39,10 @@ self.addEventListener('fetch', event => {
     const address = new URL(event.request.url);
     let url = address.origin + address.pathname;
     if (url === root + 'index.html') url = root;
-    if (!savedUrls.includes(url)) return;
-
-    const update = fetchAndSave(url);
-    event.waitUntil(update.catch(() => {}));
-    event.respondWith(newestOrSaved(url, update));
+    if (savedUrls.includes(url)) event.respondWith(savedOrOnline(url));
 });
 
-async function fetchAndSave(url) {
-    const response = await fetch(url, { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`Status ${response.status}`);
+async function savedOrOnline(url) {
     const cache = await caches.open(CACHE);
-    await cache.put(url, response.clone());
-    return response;
-}
-
-async function newestOrSaved(url, update) {
-    const cache = await caches.open(CACHE);
-    const saved = await cache.match(url);
-    if (!saved) return update;
-
-    const timeout = new Promise(resolve => setTimeout(resolve, WAIT_MS, saved));
-    return Promise.race([update.catch(() => saved), timeout]);
+    return (await cache.match(url)) || fetch(url);
 }
